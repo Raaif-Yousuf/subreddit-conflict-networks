@@ -182,7 +182,10 @@ def test_signed_leiden_cuts_negative_ties():
     m = dict(zip(allnodes, pn.signed_leiden(g_pos, g_neg, pn.layer_weights(g_pos, g_neg, "signed_equal"))))
     assert m["a0"] == m["a1"] == m["a2"] and m["a3"] == m["a4"] == m["a5"] and m["a0"] != m["a3"]
     w = pn.layer_weights(g_pos, g_neg, "signed")
-    assert w[0] > 0 > w[1] and abs(w[0] - w[1] - 1) < 1e-12  # W+/(W+ + W-) and -W-/(W+ + W-)
+    wp, wn = sum(g_pos.es["weight"]), sum(g_neg.es["weight"])
+    assert np.allclose(w, [wp / (wp + wn), -wn / (wp + wn)])
+    pos_only = dict(zip(allnodes, pn.run_variant("positive", {"pos": g_pos}, seed=0)))
+    assert len({pos_only[f"a{i}"] for i in range(6)}) == 1  # positive-only Leiden keeps the clique whole
 
 
 def test_signed_modularity_matches_definition():
@@ -224,3 +227,51 @@ def test_pair_rates_merged_is_nan():
     r = pt.pair_rates(e, memb, [(0, 1, 0, 1), (1, 0, None, 0)])
     assert r[0]["n_links"] == 2 and r[0]["neg_rate"] == 0.5
     assert np.isnan(r[1]["neg_rate"])
+
+
+def test_multiplex_objective_is_signed_modularity():
+    """leidenalg's layer-weighted quality equals the Gomez signed modularity we report (the key assumption)."""
+    e = _two_cliques()
+    e = pd.concat([e, _edges([("a1", "b1", -1), ("a2", "b2", -1), ("a3", "a4", -1), ("a0", "a1", -1)])])
+    nodes = sorted(set(e["src"]) | set(e["dst"]))
+    und = pn.signed_weights(e)
+    g_pos, g_neg = pn.layer(nodes, und, "w_pos"), pn.layer(nodes, und, "w_neg")
+    lw = pn.layer_weights(g_pos, g_neg, "signed")
+    rng = np.random.default_rng(0)
+    for _ in range(5):  # arbitrary partitions, not just the optimum
+        memb = rng.integers(0, 3, len(nodes)).tolist()
+        parts = [pn.leidenalg.ModularityVertexPartition(g, weights="weight", initial_membership=memb)
+                 for g in (g_pos, g_neg)]
+        q = lw[0] * parts[0].quality() + lw[1] * parts[1].quality()
+        assert np.isclose(q, pn.signed_modularity(g_pos, g_neg, np.array(memb)))
+
+
+def test_match_stats_identical_and_top_pairs():
+    a = pd.Series(np.repeat([0, 1], 60), index=[f"n{i}" for i in range(120)])
+    r = pt.match_stats(a, a)
+    assert r["match_n_comm"] == 2 and r["match_jaccard_wmean"] == 1 and r["ari_next_shared"] == 1
+    assert pt.match_stats(a.iloc[:10], a.iloc[:10]) == {"match_n_comm": 0}  # no community >= MIN_MATCH_SIZE
+    e = _edges([("x", "y", -1)] * 3 + [("y", "x", -1)] + [("x", "z", -1)] * 5 + [("x", "x2", -1)] * 9)
+    fixed = pd.Series({"x": 0, "x2": 0, "y": 1, "z": 2})
+    assert pt.top_pairs(e, fixed, [0, 1], 5) == [(0, 1), (1, 0)]  # z (unlabeled) and within-community left out
+
+
+def test_period_index_day_and_wilson():
+    ts = pd.Series(pd.to_datetime(["2014-01-01 23:00", "2014-01-02 01:00", "2014-01-04 00:00"]))
+    idx, n = pt.period_index(ts, "day")
+    assert idx.tolist() == [0, 1, 3] and n == 4
+    lo, hi = pt.wilson(np.array([5, 0]), np.array([10, 0]))
+    assert np.isclose(lo[0], 0.2366, atol=1e-4) and np.isclose(hi[0], 0.7634, atol=1e-4) and np.isnan(lo[1])
+
+
+def test_burstiness_detects_concentrated_negatives():
+    """Negatives all on one day amid even daily volume: share in top 1% of days = 1, far above the shuffled null."""
+    days = pd.date_range("2015-01-05", periods=300, freq="D")
+    ts = np.repeat(days, 10)
+    sign = np.ones(len(ts), dtype=int)
+    sign[:10] = -1  # all 10 links of the first day are negative
+    e = pd.DataFrame({"src": "s", "dst": "t", "ts": ts, "sign": sign})
+    b = pt.burstiness(e, np.random.default_rng(0)).set_index(["level", "period", "top_frac"])
+    day = b.loc[("all links", "day", 0.01)]
+    assert day["share_top_neg"] == 1.0 and day["null_mean"] < 0.5 and day["z"] > 5
+    assert b.loc[("all links", "week", 0.01), "n_periods"] == 300 // 7  # full Monday-start weeks only

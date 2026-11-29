@@ -27,7 +27,10 @@ quarters does not count as community change; turnover is reported separately as 
   labeled community L (restricted to L's members active that quarter). If two tracked communities match the same
   quarterly community that quarter they have merged, and hostility between them is undefined (NaN).
 Hostility over time: neg rate = negative links / all links from community i to community j in the quarter, for
-the N_PAIRS off-diagonal pairs of labeled communities with the most negative links overall. "fixed" uses the
+the N_PAIRS off-diagonal pairs of labeled communities with the most negative links overall (pair_set =
+"most_negative"; driven by the size of C0 and C1), plus the N_TARGETED pairs most over-represented against their
+source's own negative rate in the all-data hostility matrix (pair_set = "most_targeted": highest ratio_to_row among
+cells with >= MIN_TARGET_LINKS links, z > 0, Bonferroni p < 0.05). ci_low / ci_high: 95% Wilson interval. "fixed" uses the
 all-data Leiden membership (the plan's fallback, §6); "matched" uses each quarter's own communities matched to
 the labeled ones. trend_rho / trend_p: Spearman correlation of the fixed-partition rate with time over the full
 quarters (2017Q2 excluded), and the same for rate / that quarter's overall negative rate.
@@ -59,7 +62,9 @@ FIG = ROOT / "figures"
 MIN_QUARTER_LINKS = 10_000
 PARTIAL = {"2017Q2"}
 MIN_MATCH_SIZE = 50
-N_PAIRS = 6
+N_PAIRS = 6               # pairs with the most negative links (dominated by the two big communities C0, C1)
+N_TARGETED = 3            # plus the most over-targeted pairs from the hostility matrix
+MIN_TARGET_LINKS = 1000
 N_SHUFFLES = 100
 N_SHUFFLES_POL = 50       # per quarter x partition in the temporal polarization table
 MIN_SOURCE_NEG = 50
@@ -73,6 +78,16 @@ def quarterly_partition(edges: pd.DataFrame) -> pd.Series:
     g = to_igraph(nodes, und)
     memb = leiden(g, SEED)
     return pd.Series(memb, index=nodes, name=g.modularity(memb.tolist(), weights="weight"))
+
+
+def wilson(k: np.ndarray, n: np.ndarray, z: float = 1.96) -> tuple[np.ndarray, np.ndarray]:
+    """95% Wilson score interval for k successes out of n (NaN where n = 0)."""
+    k, n = np.asarray(k, float), np.asarray(n, float)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        p = k / n
+        c = (p + z * z / (2 * n)) / (1 + z * z / n)
+        h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return c - h, c + h
 
 
 def jaccard_matrix(a: pd.Series, b: pd.Series) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -95,6 +110,8 @@ def match_stats(a: pd.Series, b: pd.Series) -> dict:
     """How well a's communities continue in b: size-weighted mean best Jaccard, share with best Jaccard >= 0.5."""
     J, sa, _ = jaccard_matrix(a, b)
     big = sa >= MIN_MATCH_SIZE
+    if not big.any():
+        return {"match_n_comm": 0}
     best = J.max(axis=1)[big]
     shared = a.index.intersection(b.index)
     return {"match_n_comm": int(big.sum()), "match_jaccard_wmean": np.average(best, weights=sa[big]),
@@ -140,10 +157,25 @@ def top_pairs(edges: pd.DataFrame, fixed: pd.Series, comms: list[int], n: int) -
     return [(int(s), int(d)) for s, d in counts.index]
 
 
+def targeted_pairs(n: int) -> list[tuple[int, int]]:
+    """The n off-diagonal pairs most over-represented against the source's own rate (part2_hostility_long.csv):
+    highest ratio_to_row among cells with >= MIN_TARGET_LINKS links, z > 0 and Bonferroni p < 0.05."""
+    h = pd.read_csv(RES / "part2_hostility_long.csv")
+    h = h[(h["src_comm"] != h["dst_comm"]) & (h["n_links"] >= MIN_TARGET_LINKS) & (h["p_bonf"] < 0.05) & (h["z"] > 0)]
+    h = h.sort_values("ratio_to_row", ascending=False).head(n)
+    return [(int(s), int(d)) for s, d in zip(h["src_comm"], h["dst_comm"])]
+
+
 def top_share(counts: np.ndarray, frac: float) -> float:
     """Share of the total in the top ceil(frac * #periods) periods."""
     k = max(1, int(np.ceil(frac * len(counts))))
     return np.sort(counts)[::-1][:k].sum() / counts.sum()
+
+
+def first_monday(ts: pd.Series) -> pd.Timestamp:
+    """The first Monday on or after the earliest timestamp (start of the first full week)."""
+    d0 = ts.min().normalize()
+    return d0 + pd.Timedelta(days=(7 - d0.weekday()) % 7)
 
 
 def period_index(ts: pd.Series, freq: str) -> tuple[np.ndarray, int]:
@@ -153,8 +185,7 @@ def period_index(ts: pd.Series, freq: str) -> tuple[np.ndarray, int]:
         first = days.min()
         idx = ((days - first).dt.days).to_numpy().copy()
         return idx, int(idx.max() + 1)
-    d0 = ts.min().normalize()
-    start = d0 + pd.Timedelta(days=(7 - d0.weekday()) % 7)                    # first Monday on/after the start
+    start = first_monday(ts)
     end = ts.max().normalize() - pd.Timedelta(days=(ts.max().weekday() + 1) % 7)  # last Sunday on/before the end
     n = ((end - start).days + 1) // 7
     idx = ((ts - start).dt.days // 7).to_numpy().copy()
@@ -200,56 +231,73 @@ def source_burstiness(edges: pd.DataFrame, rng: np.random.Generator, frac: float
         null_pos.append(top_share(np.bincount(day[~neg], minlength=n), frac))
     obs, null = np.array(obs), np.array(null)
     above = int((obs > null).sum())
+    if not len(obs):  # no subreddit with enough negative links
+        return {"level": f"per attacker (>= {MIN_SOURCE_NEG} neg links)", "period": "day", "top_frac": frac,
+                "n_sources": 0}
     return {"level": f"per attacker (>= {MIN_SOURCE_NEG} neg links)", "period": "day", "top_frac": frac,
             "n_periods": n, "k_top": max(1, int(np.ceil(frac * n))), "uniform": max(1, int(np.ceil(frac * n))) / n,
             "share_top_neg": float(np.median(obs)), "share_top_pos": float(np.median(null_pos)),
             "null_mean": float(np.median(null)), "null_std": np.nan, "z": np.nan,
             "p_emp": binomtest(above, len(obs), 0.5, alternative="greater").pvalue,
-            "n_sources": len(obs), "n_sources_above_null": above}
+            "n_sources": len(obs), "n_sources_above_null": above}  # p_emp here = one-sided sign test
 
 
 def top_weeks(edges: pd.DataFrame, k: int = 10) -> pd.DataFrame:
     idx, n = period_index(edges["ts"], "week")
     e = edges.assign(week=idx)
     e = e[e["week"] >= 0]
-    start = edges["ts"].min().normalize()
-    start = start + pd.Timedelta(days=(7 - start.weekday()) % 7)
+    start = first_monday(edges["ts"])
     neg = e[e["sign"] < 0]
-    wk = neg.groupby("week").size().sort_values(ascending=False).head(k)
+    weekly = neg.groupby("week").size().reindex(range(n), fill_value=0)
+    wk = weekly.sort_values(ascending=False).head(k)
     tot = e.groupby("week").size()
+    vol_rank = tot.rank(ascending=False)
     rows = []
     for w, c in wk.items():
         senders = neg[neg["week"] == w]["src"].value_counts().head(3)
         rows.append({"week_start": (start + pd.Timedelta(weeks=int(w))).date(), "n_negative": int(c),
-                     "n_links": int(tot[w]), "neg_rate": c / tot[w],
-                     "median_weekly_negative": float(neg.groupby("week").size().reindex(range(n), fill_value=0).median()),
+                     "n_links": int(tot[w]), "neg_rate": c / tot[w], "volume_rank": float(vol_rank[w]),
+                     "median_weekly_negative": float(weekly.median()),
                      "top_senders": "; ".join(f"{s} ({v})" for s, v in senders.items())})
     return pd.DataFrame(rows)
 
 
+def save(fig, name: str) -> None:
+    """Write figures/<name>.pdf/.png; no PDF creation date, so reruns give identical files."""
+    FIG.mkdir(exist_ok=True)
+    fig.savefig(FIG / f"{name}.pdf", bbox_inches="tight", metadata={"CreationDate": None})
+    fig.savefig(FIG / f"{name}.png", bbox_inches="tight", dpi=200)
+    plt.close(fig)
+
+
 def plot_hostility_time(ht: pd.DataFrame, quarters: pd.DataFrame, names: dict[int, str]) -> None:
-    fig, axes = plt.subplots(1, 2, figsize=(12, 4.2), sharey=True)
+    """Three panels: most-negative pairs (fixed), most-targeted pairs (fixed), most-negative pairs (matched).
+
+    Shaded bands are 95% Wilson intervals; matched points resting on few links are noisy.
+    """
+    fig, axes = plt.subplots(1, 3, figsize=(17, 5.2), sharey=True)
     qs = quarters["quarter"].tolist()
     x = np.arange(len(qs))
-    for ax, part in zip(axes, ["fixed", "matched"]):
-        d = ht[ht["partition"] == part]
+    panels = [("fixed", "most_negative", "Most negative links, fixed all-data communities"),
+              ("fixed", "most_targeted", "Most over-targeted (vs. source's own rate), fixed communities"),
+              ("matched", "most_negative", "Most negative links, per-quarter Leiden matched to labels")]
+    for ax, (part, pset, title) in zip(axes, panels):
+        d = ht[(ht["partition"] == part) & (ht["pair_set"] == pset)]
         for (i, j), g in d.groupby(["src_comm", "dst_comm"], sort=False):
             g = g.set_index("quarter").reindex(qs)
-            ax.plot(x, 100 * g["neg_rate"], marker="o", ms=3, lw=1.2, label=f"C{i} {names[i]} → C{j} {names[j]}")
+            line, = ax.plot(x, 100 * g["neg_rate"], marker="o", ms=3, lw=1.2,
+                            label=f"C{i} {names[i]} → C{j} {names[j]}")
+            ax.fill_between(x, 100 * g["ci_low"], 100 * g["ci_high"], color=line.get_color(), alpha=0.15, lw=0)
         ax.plot(x, 100 * quarters["neg_rate"], color="black", ls="--", lw=1, label="all core links")
         ax.set_xticks(x, qs, rotation=60, fontsize=7)
         ax.axvline(len(qs) - 1.5, color="grey", lw=0.6, ls=":")
-        ax.set_title({"fixed": "Fixed all-data communities",
-                      "matched": "Per-quarter Leiden, matched to the labeled communities"}[part], fontsize=9)
+        ax.set_title(title, fontsize=9)
+        ax.legend(frameon=False, fontsize=6.5, loc="upper center", bbox_to_anchor=(0.5, -0.22))
     axes[0].set_ylabel("% negative links, source → target")
-    axes[1].legend(frameon=False, fontsize=7, loc="upper left", bbox_to_anchor=(1.01, 1))
-    fig.suptitle("Hostility between the community pairs with the most negative links, per quarter "
-                 "(2017Q2 = April only)", fontsize=10)
+    fig.suptitle("Hostility between labeled communities per quarter (bands: 95% Wilson CI; 2017Q2 = April only)",
+                 fontsize=10)
     fig.tight_layout()
-    FIG.mkdir(exist_ok=True)
-    for ext in ("pdf", "png"):
-        fig.savefig(FIG / f"part2_hostility_time.{ext}", bbox_inches="tight", dpi=200)
-    plt.close(fig)
+    save(fig, "part2_hostility_time")
 
 
 def plot_burstiness(edges: pd.DataFrame) -> None:
@@ -258,8 +306,7 @@ def plot_burstiness(edges: pd.DataFrame) -> None:
     neg = (edges["sign"] < 0).to_numpy()
     neg_c = np.bincount(idx[ok & neg], minlength=n)
     pos_c = np.bincount(idx[ok & ~neg], minlength=n)
-    start = edges["ts"].min().normalize()
-    start = start + pd.Timedelta(days=(7 - start.weekday()) % 7)
+    start = first_monday(edges["ts"])
     dates = start + pd.to_timedelta(np.arange(n) * 7, unit="D")
     k = max(1, int(np.ceil(0.01 * n)))
     top = np.argsort(neg_c)[::-1][:k]
@@ -271,9 +318,7 @@ def plot_burstiness(edges: pd.DataFrame) -> None:
     ax.legend(frameon=False, fontsize=8)
     ax.set_title("Weekly negative and positive links", fontsize=10)
     fig.tight_layout()
-    for ext in ("pdf", "png"):
-        fig.savefig(FIG / f"part2_burstiness.{ext}", bbox_inches="tight", dpi=200)
-    plt.close(fig)
+    save(fig, "part2_burstiness")
 
 
 def main() -> None:
@@ -288,7 +333,9 @@ def main() -> None:
     quarters = [q for q in list_snapshots() if (edges["quarter"] == q).sum() >= MIN_QUARTER_LINKS]
     qedges = {q: edges[edges["quarter"] == q] for q in quarters}
     qpart = {q: quarterly_partition(qedges[q]) for q in quarters}
-    pairs = top_pairs(edges, fixed, comms, N_PAIRS)
+    pair_set = {p: "most_negative" for p in top_pairs(edges, fixed, comms, N_PAIRS)}
+    pair_set |= {p: "most_targeted" for p in targeted_pairs(N_TARGETED) if p not in pair_set}
+    pairs = list(pair_set)
 
     qrows, pol_rows, track_rows, ht_rows = [], [], [], []
     for k, q in enumerate(quarters):
@@ -324,18 +371,21 @@ def main() -> None:
     tracking.to_csv(RES / "part2_community_tracking.csv", index=False)
 
     ht = pd.DataFrame(ht_rows)
+    ht["pair_set"] = [pair_set[(i, j)] for i, j in zip(ht["src_comm"], ht["dst_comm"])]
+    ht["ci_low"], ht["ci_high"] = wilson(ht["n_negative"].to_numpy(), ht["n_links"].to_numpy())
     ht = ht.merge(quarters_df[["quarter", "neg_rate"]].rename(columns={"neg_rate": "quarter_neg_rate"}), on="quarter")
     ht["ratio_to_quarter"] = ht["neg_rate"] / ht["quarter_neg_rate"]
     ht.insert(1, "src_label", ht["src_comm"].map(names))
     ht.insert(3, "dst_label", ht["dst_comm"].map(names))
     full = ht[(ht["partition"] == "fixed") & ~ht["quarter"].isin(PARTIAL)]
     trend = []
-    for (i, j), g in full.groupby(["src_comm", "dst_comm"]):
+    for (i, j, pset), g in full.groupby(["src_comm", "dst_comm", "pair_set"]):
+        g = g.sort_values("quarter")
         t = np.arange(len(g))
         r1, r2 = spearmanr(t, g["neg_rate"]), spearmanr(t, g["ratio_to_quarter"])
-        trend.append({"src_comm": i, "dst_comm": j, "trend_rho": r1.statistic, "trend_p": r1.pvalue,
+        trend.append({"src_comm": i, "dst_comm": j, "pair_set": pset, "trend_rho": r1.statistic, "trend_p": r1.pvalue,
                       "trend_rho_ratio": r2.statistic, "trend_p_ratio": r2.pvalue})
-    ht = ht.merge(pd.DataFrame(trend), on=["src_comm", "dst_comm"], how="left")
+    ht = ht.merge(pd.DataFrame(trend), on=["src_comm", "dst_comm", "pair_set"], how="left")
     ht.to_csv(RES / "part2_hostility_time.csv", index=False)
     plot_hostility_time(ht, quarters_df, names)
 

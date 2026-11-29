@@ -20,7 +20,7 @@ Variants (Leiden, leidenalg ModularityVertexPartition, n_iterations=-1)
                 community are penalized against a null of how many negative links the pair's degrees predict.
                 Optimized as a two-layer multiplex with layer weights W+/(W+ + W-) and -W-/(W+ + W-).
 - signed_equal: Q+ - Q- (Traag & Bruggeman 2009), which weights the negative layer as much as the positive one
-                although it holds only ~11% of the links: an upper bound on how much negative edges can matter.
+                although it holds only ~11% of the links: a strong-negative-weight sensitivity check.
 Seeds: SEED (42) is the reported partition; every variant is also run with SEEDS (0-9) so the between-variant ARI
 can be compared with the seed-to-seed ARI of the same variant (positive Leiden agrees with itself at only
 0.61-0.81, see part2_leiden_seeds.csv).
