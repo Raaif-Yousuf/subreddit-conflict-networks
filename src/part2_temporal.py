@@ -13,7 +13,7 @@ Outputs
 - results/part2_burst_top_weeks.csv       the weeks with the most negative links and their biggest senders
 - figures/part2_hostility_time.{pdf,png}  hostility between the top community pairs per quarter, fixed and matched
 - figures/part2_burstiness.{pdf,png}      weekly negative / positive links with the top 1% weeks marked
-Run (from src/, after part2_communities.py and part2_labels.py): python part2_temporal.py
+Run (from src/, after part2_communities.py, part2_labels.py and part2_polarization.py): python part2_temporal.py
 
 Quarters: the quarterly snapshots with at least MIN_QUARTER_LINKS core links (drops 2013Q4, which has 26 links).
 2017Q2 holds only April 2017 (the data end on 2017-04-30); it is kept and flagged partial.
@@ -30,7 +30,8 @@ Hostility over time: neg rate = negative links / all links from community i to c
 the N_PAIRS off-diagonal pairs of labeled communities with the most negative links overall (pair_set =
 "most_negative"; driven by the size of C0 and C1), plus the N_TARGETED pairs most over-represented against their
 source's own negative rate in the all-data hostility matrix (pair_set = "most_targeted": highest ratio_to_row among
-cells with >= MIN_TARGET_LINKS links, z > 0, Bonferroni p < 0.05). ci_low / ci_high: 95% Wilson interval. "fixed" uses the
+cells with >= MIN_TARGET_LINKS links, z > 0, Bonferroni p < 0.05). ci_low / ci_high: 95% Wilson interval. src_quarter_rate: the fixed source community's negative rate toward all labeled
+communities that quarter; ratio_to_source = neg_rate / src_quarter_rate. "fixed" uses the
 all-data Leiden membership (the plan's fallback, §6); "matched" uses each quarter's own communities matched to
 the labeled ones. trend_rho / trend_p: Spearman correlation of the fixed-partition rate with time over the full
 quarters (2017Q2 excluded), and the same for rate / that quarter's overall negative rate.
@@ -166,6 +167,12 @@ def targeted_pairs(n: int) -> list[tuple[int, int]]:
     return [(int(s), int(d)) for s, d in zip(h["src_comm"], h["dst_comm"])]
 
 
+def source_rates(edges: pd.DataFrame, fixed: pd.Series, comms: list[int]) -> dict[int, float]:
+    """Negative rate of each labeled community's links to all labeled communities (the hostility-matrix row rate)."""
+    e = edges[edges["src"].map(fixed).isin(comms) & edges["dst"].map(fixed).isin(comms)]
+    return (e["sign"] < 0).groupby(e["src"].map(fixed)).mean().to_dict()
+
+
 def top_share(counts: np.ndarray, frac: float) -> float:
     """Share of the total in the top ceil(frac * #periods) periods."""
     k = max(1, int(np.ceil(frac * len(counts))))
@@ -288,6 +295,9 @@ def plot_hostility_time(ht: pd.DataFrame, quarters: pd.DataFrame, names: dict[in
             line, = ax.plot(x, 100 * g["neg_rate"], marker="o", ms=3, lw=1.2,
                             label=f"C{i} {names[i]} → C{j} {names[j]}")
             ax.fill_between(x, 100 * g["ci_low"], 100 * g["ci_high"], color=line.get_color(), alpha=0.15, lw=0)
+            if pset == "most_targeted":  # over-targeting is relative to the source's own rate: show it
+                ax.plot(x, 100 * g["src_quarter_rate"], color=line.get_color(), ls=":", lw=1,
+                        label=f"C{i} {names[i]}: own rate to all labeled")
         ax.plot(x, 100 * quarters["neg_rate"], color="black", ls="--", lw=1, label="all core links")
         ax.set_xticks(x, qs, rotation=60, fontsize=7)
         ax.axvline(len(qs) - 1.5, color="grey", lw=0.6, ls=":")
@@ -375,6 +385,10 @@ def main() -> None:
     ht["ci_low"], ht["ci_high"] = wilson(ht["n_negative"].to_numpy(), ht["n_links"].to_numpy())
     ht = ht.merge(quarters_df[["quarter", "neg_rate"]].rename(columns={"neg_rate": "quarter_neg_rate"}), on="quarter")
     ht["ratio_to_quarter"] = ht["neg_rate"] / ht["quarter_neg_rate"]
+    src_rate = pd.DataFrame([{"quarter": q, "src_comm": c, "src_quarter_rate": r}  # fixed source community's own rate
+                             for q in quarters for c, r in source_rates(qedges[q], fixed, comms).items()])
+    ht = ht.merge(src_rate, on=["quarter", "src_comm"], how="left")
+    ht["ratio_to_source"] = ht["neg_rate"] / ht["src_quarter_rate"]
     ht.insert(1, "src_label", ht["src_comm"].map(names))
     ht.insert(3, "dst_label", ht["dst_comm"].map(names))
     full = ht[(ht["partition"] == "fixed") & ~ht["quarter"].isin(PARTIAL)]
