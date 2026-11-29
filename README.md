@@ -25,10 +25,13 @@ python src/download.py
 | 6. Part 2 communities (#13) | `python part2_communities.py` | `results/part2_node_community.csv` (Leiden, for Part 3), `results/part2_memberships.csv`, `results/part2_communities.csv`, `results/part2_community_sizes.csv`, `results/part2_method_ari.csv`, `results/part2_leiden_seeds.csv`, `figures/part2_community_sizes.*` |
 | 7. Part 2 community labels (#14), after 6 | `python part2_labels.py` | `results/part2_community_labels.json` |
 | 8. Part 2 polarization, RQ1 (#15), after 6 and 7 | `python part2_polarization.py` (~5 min) | `results/part2_polarization.csv`, `results/part2_polarization_seeds.csv`, `results/part2_hostility_matrix.csv`, `results/part2_hostility_long.csv`, `figures/part2_hostility.*` |
+| 9. Part 2 negative edges vs. communities (#16), after 6 | `python part2_negative_edges.py` (~2 min) | `results/part2_partition_ari.csv`, `results/part2_partition_variants.csv`, `results/part2_partition_memberships.csv` |
+| 10. Part 2 temporal + burstiness, RQ3 (#17), after 6, 7 and 8 | `python part2_temporal.py` (~1 min) | `results/part2_temporal_quarters.csv`, `results/part2_temporal_polarization.csv`, `results/part2_community_tracking.csv`, `results/part2_hostility_time.csv`, `results/part2_burstiness.csv`, `results/part2_burst_top_weeks.csv`, `figures/part2_hostility_time.*`, `figures/part2_burstiness.*` |
 
 `src/load.py` has the shared loaders: `load_edges`, `load_graph` (date range or `window="2016Q3"`), `load_snapshot`, `list_snapshots`, `load_core_nodes`, `aggregate`, and `to_undirected_signed` (one sign per pair, for triads and community detection).
 
 Check the data contract with `python -m pytest tests` from the repo root.
 
 ## Reports
+- `results/part1_SUMMARY.md`, `results/part2_SUMMARY.md`: per-part results, caveats, methods blurbs
 - `report/project_update.pdf`: merged Proposal + Project Update (11/24)
