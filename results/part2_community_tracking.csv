@@ -1,0 +1,169 @@
+community_id,label,active_members,matched_comm,jaccard,merged,quarter
+0,Default & meta subs,692,0,0.3511627906976744,False,2014Q1
+1,"Politics, news & drama",482,1,0.39541984732824426,False,2014Q1
+2,Gaming,383,3,0.5683297180043384,False,2014Q1
+3,Tech & programming,332,4,0.5115740740740741,False,2014Q1
+4,"Movies, TV & books",223,11,0.17894736842105263,False,2014Q1
+5,"Science, drugs & hobbies",241,6,0.14285714285714285,False,2014Q1
+6,"Advice, relationships & gender",207,2,0.15674603174603174,False,2014Q1
+7,"Religion, philosophy & history",138,13,0.3875,False,2014Q1
+8,Music,151,5,0.29461756373937675,False,2014Q1
+9,Fiction & anime,79,16,0.21774193548387097,False,2014Q1
+10,Sports,163,8,0.7430167597765364,False,2014Q1
+11,Cryptocurrency,119,7,0.5388888888888889,False,2014Q1
+0,Default & meta subs,745,0,0.36238044633368754,False,2014Q2
+1,"Politics, news & drama",507,4,0.325434439178515,True,2014Q2
+2,Gaming,429,1,0.4634551495016611,False,2014Q2
+3,Tech & programming,356,6,0.2,False,2014Q2
+4,"Movies, TV & books",241,3,0.19096509240246407,False,2014Q2
+5,"Science, drugs & hobbies",252,4,0.11663479923518165,True,2014Q2
+6,"Advice, relationships & gender",232,2,0.1411764705882353,False,2014Q2
+7,"Religion, philosophy & history",141,9,0.4305555555555556,False,2014Q2
+8,Music,166,11,0.582010582010582,False,2014Q2
+9,Fiction & anime,87,25,0.3076923076923077,False,2014Q2
+10,Sports,174,10,0.3948497854077253,False,2014Q2
+11,Cryptocurrency,136,8,0.595,False,2014Q2
+0,Default & meta subs,773,0,0.4016649323621228,False,2014Q3
+1,"Politics, news & drama",555,1,0.4420772303595206,False,2014Q3
+2,Gaming,472,2,0.597972972972973,False,2014Q3
+3,Tech & programming,381,4,0.5600858369098712,False,2014Q3
+4,"Movies, TV & books",249,3,0.2125506072874494,False,2014Q3
+5,"Science, drugs & hobbies",284,7,0.23114355231143552,False,2014Q3
+6,"Advice, relationships & gender",239,6,0.3371757925072046,False,2014Q3
+7,"Religion, philosophy & history",162,11,0.4482758620689655,False,2014Q3
+8,Music,163,12,0.6306818181818182,False,2014Q3
+9,Fiction & anime,117,19,0.3235294117647059,False,2014Q3
+10,Sports,177,8,0.4489795918367347,False,2014Q3
+11,Cryptocurrency,135,9,0.6388888888888888,False,2014Q3
+0,Default & meta subs,826,0,0.4018957345971564,False,2014Q4
+1,"Politics, news & drama",573,1,0.46727748691099474,False,2014Q4
+2,Gaming,509,3,0.5200729927007299,False,2014Q4
+3,Tech & programming,396,8,0.3443708609271523,False,2014Q4
+4,"Movies, TV & books",254,2,0.16356877323420074,True,2014Q4
+5,"Science, drugs & hobbies",273,7,0.2519280205655527,True,2014Q4
+6,"Advice, relationships & gender",248,5,0.425,False,2014Q4
+7,"Religion, philosophy & history",155,7,0.18269230769230768,True,2014Q4
+8,Music,175,2,0.324455205811138,True,2014Q4
+9,Fiction & anime,132,14,0.2810810810810811,False,2014Q4
+10,Sports,184,9,0.6787330316742082,False,2014Q4
+11,Cryptocurrency,136,10,0.5517241379310345,False,2014Q4
+0,Default & meta subs,860,0,0.46846846846846846,False,2015Q1
+1,"Politics, news & drama",602,1,0.41646191646191644,False,2015Q1
+2,Gaming,591,2,0.371536523929471,False,2015Q1
+3,Tech & programming,414,5,0.35258964143426297,False,2015Q1
+4,"Movies, TV & books",271,6,0.17333333333333334,False,2015Q1
+5,"Science, drugs & hobbies",303,3,0.2925531914893617,False,2015Q1
+6,"Advice, relationships & gender",247,4,0.3358024691358025,False,2015Q1
+7,"Religion, philosophy & history",166,13,0.36936936936936937,False,2015Q1
+8,Music,178,12,0.7076923076923077,False,2015Q1
+9,Fiction & anime,145,15,0.34615384615384615,False,2015Q1
+10,Sports,189,7,0.6623376623376623,False,2015Q1
+11,Cryptocurrency,139,10,0.57,False,2015Q1
+0,Default & meta subs,893,1,0.42857142857142855,False,2015Q2
+1,"Politics, news & drama",680,0,0.4570815450643777,False,2015Q2
+2,Gaming,633,2,0.29081081081081084,True,2015Q2
+3,Tech & programming,448,2,0.2869897959183674,True,2015Q2
+4,"Movies, TV & books",283,4,0.29508196721311475,False,2015Q2
+5,"Science, drugs & hobbies",306,6,0.1900647948164147,True,2015Q2
+6,"Advice, relationships & gender",258,7,0.3698630136986301,False,2015Q2
+7,"Religion, philosophy & history",189,6,0.22598870056497175,True,2015Q2
+8,Music,181,11,0.6157407407407407,False,2015Q2
+9,Fiction & anime,151,17,0.2088888888888889,False,2015Q2
+10,Sports,184,16,0.5121951219512195,False,2015Q2
+11,Cryptocurrency,136,10,0.5816326530612245,False,2015Q2
+0,Default & meta subs,958,0,0.39459029435163084,False,2015Q3
+1,"Politics, news & drama",737,1,0.3854473942969518,False,2015Q3
+2,Gaming,679,4,0.4227330779054917,False,2015Q3
+3,Tech & programming,471,3,0.5192307692307693,False,2015Q3
+4,"Movies, TV & books",310,5,0.1977818853974122,True,2015Q3
+5,"Science, drugs & hobbies",312,8,0.1440329218106996,False,2015Q3
+6,"Advice, relationships & gender",281,6,0.2760084925690021,False,2015Q3
+7,"Religion, philosophy & history",200,13,0.42745098039215684,False,2015Q3
+8,Music,185,5,0.3240506329113924,True,2015Q3
+9,Fiction & anime,153,12,0.22592592592592592,False,2015Q3
+10,Sports,193,9,0.49034749034749037,False,2015Q3
+11,Cryptocurrency,148,10,0.4847161572052402,False,2015Q3
+0,Default & meta subs,938,0,0.43979504696840305,False,2015Q4
+1,"Politics, news & drama",726,1,0.429769392033543,False,2015Q4
+2,Gaming,707,2,0.3007518796992481,False,2015Q4
+3,Tech & programming,470,7,0.22338568935427575,False,2015Q4
+4,"Movies, TV & books",293,5,0.3804573804573805,False,2015Q4
+5,"Science, drugs & hobbies",322,4,0.3181818181818182,True,2015Q4
+6,"Advice, relationships & gender",287,3,0.28442028985507245,False,2015Q4
+7,"Religion, philosophy & history",199,4,0.18388429752066116,True,2015Q4
+8,Music,181,13,0.6116504854368932,False,2015Q4
+9,Fiction & anime,154,12,0.25609756097560976,False,2015Q4
+10,Sports,197,10,0.5550847457627118,False,2015Q4
+11,Cryptocurrency,124,6,0.25,False,2015Q4
+0,Default & meta subs,1002,0,0.36381197681905986,True,2016Q1
+1,"Politics, news & drama",772,0,0.2087067861715749,True,2016Q1
+2,Gaming,733,1,0.3172268907563025,False,2016Q1
+3,Tech & programming,473,17,0.2152917505030181,False,2016Q1
+4,"Movies, TV & books",301,9,0.2909090909090909,False,2016Q1
+5,"Science, drugs & hobbies",335,2,0.2512820512820513,False,2016Q1
+6,"Advice, relationships & gender",278,5,0.4464751958224543,False,2016Q1
+7,"Religion, philosophy & history",202,4,0.2917771883289125,False,2016Q1
+8,Music,186,3,0.30162412993039445,False,2016Q1
+9,Fiction & anime,164,11,0.4790697674418605,False,2016Q1
+10,Sports,200,6,0.4144736842105263,False,2016Q1
+11,Cryptocurrency,144,12,0.5372340425531915,False,2016Q1
+0,Default & meta subs,976,0,0.4812150279776179,False,2016Q2
+1,"Politics, news & drama",771,1,0.42650103519668736,False,2016Q2
+2,Gaming,746,2,0.42464246424642466,False,2016Q2
+3,Tech & programming,474,3,0.4517543859649123,False,2016Q2
+4,"Movies, TV & books",301,6,0.3864734299516908,False,2016Q2
+5,"Science, drugs & hobbies",325,7,0.16258351893095768,True,2016Q2
+6,"Advice, relationships & gender",283,4,0.30514705882352944,False,2016Q2
+7,"Religion, philosophy & history",218,7,0.23511904761904762,True,2016Q2
+8,Music,194,8,0.5560165975103735,False,2016Q2
+9,Fiction & anime,173,16,0.35185185185185186,False,2016Q2
+10,Sports,189,21,0.3036649214659686,False,2016Q2
+11,Cryptocurrency,126,9,0.5359116022099447,False,2016Q2
+0,Default & meta subs,975,0,0.46352941176470586,False,2016Q3
+1,"Politics, news & drama",768,1,0.458502024291498,False,2016Q3
+2,Gaming,757,4,0.35224586288416077,False,2016Q3
+3,Tech & programming,476,3,0.42251223491027734,False,2016Q3
+4,"Movies, TV & books",287,2,0.3409090909090909,True,2016Q3
+5,"Science, drugs & hobbies",322,11,0.12,False,2016Q3
+6,"Advice, relationships & gender",279,5,0.33410672853828305,False,2016Q3
+7,"Religion, philosophy & history",220,10,0.24183006535947713,False,2016Q3
+8,Music,182,2,0.24586776859504134,True,2016Q3
+9,Fiction & anime,182,12,0.24621212121212122,False,2016Q3
+10,Sports,192,8,0.5807692307692308,False,2016Q3
+11,Cryptocurrency,131,13,0.42780748663101603,False,2016Q3
+0,Default & meta subs,994,0,0.45569620253164556,False,2016Q4
+1,"Politics, news & drama",753,1,0.45288753799392095,False,2016Q4
+2,Gaming,748,2,0.5908529048207664,False,2016Q4
+3,Tech & programming,478,3,0.5347758887171561,False,2016Q4
+4,"Movies, TV & books",296,10,0.30684931506849317,False,2016Q4
+5,"Science, drugs & hobbies",328,5,0.18129770992366412,False,2016Q4
+6,"Advice, relationships & gender",281,4,0.4073226544622426,False,2016Q4
+7,"Religion, philosophy & history",207,6,0.10392609699769054,False,2016Q4
+8,Music,199,11,0.730593607305936,False,2016Q4
+9,Fiction & anime,172,18,0.3,False,2016Q4
+10,Sports,198,8,0.7455357142857143,False,2016Q4
+11,Cryptocurrency,116,9,0.31718061674008813,False,2016Q4
+0,Default & meta subs,1008,0,0.4588839941262849,False,2017Q1
+1,"Politics, news & drama",744,1,0.44011684518013633,False,2017Q1
+2,Gaming,747,2,0.5997693194925029,False,2017Q1
+3,Tech & programming,464,3,0.5353535353535354,False,2017Q1
+4,"Movies, TV & books",306,20,0.21779141104294478,False,2017Q1
+5,"Science, drugs & hobbies",331,7,0.14957264957264957,True,2017Q1
+6,"Advice, relationships & gender",268,5,0.3192019950124688,False,2017Q1
+7,"Religion, philosophy & history",215,11,0.3473282442748092,False,2017Q1
+8,Music,201,15,0.3938053097345133,False,2017Q1
+9,Fiction & anime,172,21,0.28350515463917525,False,2017Q1
+10,Sports,186,9,0.4435146443514644,False,2017Q1
+11,Cryptocurrency,123,7,0.3147410358565737,True,2017Q1
+0,Default & meta subs,767,0,0.36450381679389315,False,2017Q2
+1,"Politics, news & drama",588,1,0.3006993006993007,False,2017Q2
+2,Gaming,567,2,0.23315363881401618,False,2017Q2
+3,Tech & programming,332,5,0.2710997442455243,False,2017Q2
+4,"Movies, TV & books",208,11,0.28,False,2017Q2
+5,"Science, drugs & hobbies",225,15,0.1624548736462094,False,2017Q2
+6,"Advice, relationships & gender",199,12,0.08013937282229965,False,2017Q2
+7,"Religion, philosophy & history",153,21,0.2,False,2017Q2
+8,Music,150,13,0.4581005586592179,False,2017Q2
+9,Fiction & anime,123,30,0.11678832116788321,False,2017Q2
+10,Sports,153,19,0.35443037974683544,False,2017Q2
+11,Cryptocurrency,79,23,0.43333333333333335,False,2017Q2
