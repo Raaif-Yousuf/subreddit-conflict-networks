@@ -1,0 +1,7 @@
+negatives,method,q,C,val_roc_auc,val_ap,val_hits50,test_roc_auc,test_ap,test_hits50
+random,node2vec cosine,1.0,,0.7931,0.7964,0.2438,0.7821,0.787,0.1701
+random,node2vec Hadamard LR,2.0,0.01,0.8068,0.7779,0.1535,0.8153,0.7857,0.0802
+random,node2vec concat LR,0.5,10.0,0.9719,0.9727,0.7679,0.9753,0.9747,0.6393
+hard,node2vec cosine,1.0,,0.4643,0.4533,0.0075,0.4672,0.4586,0.0043
+hard,node2vec Hadamard LR,1.0,0.01,0.6418,0.6182,0.0543,0.6664,0.6421,0.0281
+hard,node2vec concat LR,0.5,0.01,0.6965,0.6782,0.0852,0.7132,0.69,0.0378

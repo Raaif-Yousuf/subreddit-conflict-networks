@@ -30,11 +30,14 @@ python src/download.py
 | 11. Part 3 task setup, RQ4 (#19) | `python part3_task.py` (~20 s) | `results/part3_task_stats.csv`; `part3_task.py` holds the shared splits, pair sampling and metrics for every Part 3 method |
 | 12. Part 3 heuristic baselines (#20) | `python part3_heuristics.py` (~30 s) | `results/part3_heuristics.csv` |
 | 13. Part 3 feature models (#21; imports code from `part1_roles.py` and `part2_communities.py`, needs none of their outputs) | `python part3_features.py` (~4 min) | `results/part3_feature_models.csv`, `results/part3_feature_tuning.csv`, `results/part3_feature_importance.csv` |
+| 14. Part 3 node2vec (#22) | `python part3_node2vec.py` (~20 min first run; embeddings cached in `data/processed/part3_cache/`) | `results/part3_node2vec.csv`, `results/part3_node2vec_tuning.csv` |
+| 15. Part 3 GNN, GraphSAGE + GCN (#23) | `python part3_gnn.py` (~25 min on CPU) | `results/part3_gnn.csv`, `results/part3_gnn_tuning.csv` |
+| 16. Part 3 ablations (#24), after 14 (reuses its cache) | `python part3_ablations.py` (~45 min) | `results/part3_ablations.csv` |
 
 `src/load.py` has the shared loaders: `load_edges`, `load_graph` (date range or `window="2016Q3"`), `load_snapshot`, `list_snapshots`, `load_core_nodes`, `aggregate`, and `to_undirected_signed` (one sign per pair, for triads and community detection). Part 3 methods share `src/part3_task.py`: `build_splits` (history-only candidates via `history_core`, positives, random and hard negatives) and `evaluate` (ROC-AUC, AP, Hits@50).
 
 Check the data contract with `python -m pytest tests` from the repo root.
 
 ## Reports
-- `results/part1_SUMMARY.md`, `results/part2_SUMMARY.md`, `results/part3_SUMMARY.md` (draft, #19–#21): per-part results, caveats, methods blurbs
+- `results/part1_SUMMARY.md`, `results/part2_SUMMARY.md`, `results/part3_SUMMARY.md` (draft, #19–#24): per-part results, caveats, methods blurbs
 - `report/project_update.pdf`: merged Proposal + Project Update (11/24)

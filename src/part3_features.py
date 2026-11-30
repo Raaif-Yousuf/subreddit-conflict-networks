@@ -35,7 +35,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import FunctionTransformer, StandardScaler
 
 import part2_communities as pc
-from load import aggregate
+from load import PROC, aggregate
 from part1_roles import node_roles
 from part3_heuristics import PairScorer
 from part3_task import NEG_KINDS, RES, SEED, Split, build_splits, evaluate
@@ -43,6 +43,11 @@ from part3_task import NEG_KINDS, RES, SEED, Split, build_splits, evaluate
 NODE_STATS = ["out_degree", "in_degree", "links_out", "links_in", "neg_out", "neg_in",
               "neg_out_ratio", "neg_in_ratio", "pagerank", "betweenness"]
 COMMUNITY = ["same_community", "src_comm_neg_rate", "dst_comm_neg_in_rate", "comm_pair_neg_rate"]
+# features that need link signs; dropped in the sign-blind and positive-only ablations (#24)
+NEGATIVITY = ["Retaliation", "Attacker x Target",
+              *[f"{s}_{c}" for s in "uv" for c in ("neg_out", "neg_in", "neg_out_ratio", "neg_in_ratio")],
+              "src_comm_neg_rate", "dst_comm_neg_in_rate", "comm_pair_neg_rate"]
+CACHE = PROC / "part3_cache"  # git-ignored; node stats (betweenness is slow) keyed by a hash of the graph
 SMOOTH = 20  # pseudo-links at the global negative rate added to every community rate
 GRIDS = {
     "Logistic Regression": [{"C": c} for c in (0.001, 0.01, 0.1, 1.0, 10.0, 100.0)],
@@ -85,16 +90,41 @@ def community_features(cu: np.ndarray, cv: np.ndarray, rates: dict) -> dict:
     }
 
 
-class FeatureBuilder:
-    """All pair features for one split (heuristics + node stats + community features)."""
+def input_graph(split: Split, positive_only: bool = False) -> pd.DataFrame:
+    """The split's link rows without self-links; positive links only for the #24 ablation."""
+    h = split.hist[split.hist["src"] != split.hist["dst"]]
+    return h[h["sign"] > 0] if positive_only else h
 
-    def __init__(self, split: Split):
-        self.scorer = PairScorer(split.hist, split.nodes)
-        agg = aggregate(split.hist[split.hist["src"] != split.hist["dst"]])
-        G = nx.DiGraph()
-        G.add_nodes_from(split.nodes)
-        G.add_edges_from((r.src, r.dst, {"pos_w": r.pos_w, "neg_w": r.neg_w}) for r in agg.itertuples(index=False))
-        self.stats = node_roles(G)[NODE_STATS].fillna(0.0)
+
+def cached_node_stats(split: Split, positive_only: bool = False) -> pd.DataFrame:
+    """part1_roles.node_roles on the split's input graph (NODE_STATS, NaN -> 0), cached on disk.
+
+    The cache key is a hash of the input links, so a different graph never reuses a stale file."""
+    hist = input_graph(split, positive_only)
+    key = pd.util.hash_pandas_object(hist[["src", "dst", "sign"]], index=False).sum() % (1 << 48)
+    path = CACHE / f"stats_{len(split.nodes)}_{len(hist)}_{key:x}.parquet"
+    if path.exists():
+        return pd.read_parquet(path)
+    agg = aggregate(hist)
+    G = nx.DiGraph()
+    G.add_nodes_from(split.nodes)
+    G.add_edges_from((r.src, r.dst, {"pos_w": r.pos_w, "neg_w": r.neg_w}) for r in agg.itertuples(index=False))
+    st = node_roles(G)[NODE_STATS].fillna(0.0)
+    CACHE.mkdir(parents=True, exist_ok=True)
+    st.to_parquet(path)
+    return st
+
+
+class FeatureBuilder:
+    """All pair features for one split (heuristics + node stats + community features).
+
+    positive_only=True (#24 ablation) computes everything from the positive links only and drops the
+    NEGATIVITY features, which would be constant. Communities use positive links in both cases."""
+
+    def __init__(self, split: Split, positive_only: bool = False):
+        self.positive_only = positive_only
+        self.scorer = PairScorer(input_graph(split, positive_only), split.nodes)
+        self.stats = cached_node_stats(split, positive_only)
         self.comm = split_communities(split.hist, split.nodes)
         self.rates = community_rates(split.hist, self.comm)
 
@@ -105,7 +135,7 @@ class FeatureBuilder:
         cu, cv = self.comm[pairs["src"]].to_numpy(), self.comm[pairs["dst"]].to_numpy()
         for c, val in community_features(cu, cv, self.rates).items():
             X[c] = val
-        return X
+        return X.drop(columns=NEGATIVITY) if self.positive_only else X
 
 
 def signed_log1p(x):
@@ -123,10 +153,10 @@ def score(model, X) -> np.ndarray:
     return model.predict_proba(X)[:, 1]
 
 
-def build_features(splits: dict[str, Split]) -> dict:
+def build_features(splits: dict[str, Split], positive_only: bool = False) -> dict:
     data = {}
     for name, split in splits.items():
-        fb = FeatureBuilder(split)
+        fb = FeatureBuilder(split, positive_only)
         for kind in NEG_KINDS:
             p = split.pairs[kind]
             data[name, kind] = (fb.features(p), p["y"].to_numpy())

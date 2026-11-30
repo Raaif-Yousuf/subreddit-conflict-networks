@@ -8,3 +8,6 @@ matplotlib
 python-igraph
 leidenalg
 pytest
+torch
+torch_geometric
+gensim

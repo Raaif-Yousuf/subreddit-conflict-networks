@@ -1,0 +1,55 @@
+negatives,method,q,C,roc_auc,ap,hits50
+random,node2vec cosine,0.5,,0.7914,0.7939,0.2218
+random,node2vec cosine,1.0,,0.7931,0.7964,0.2438
+random,node2vec cosine,2.0,,0.7899,0.7916,0.2227
+random,node2vec Hadamard LR,0.5,0.01,0.7927,0.7621,0.1287
+random,node2vec Hadamard LR,0.5,0.1,0.7927,0.7602,0.1235
+random,node2vec Hadamard LR,0.5,1.0,0.7926,0.7599,0.1235
+random,node2vec Hadamard LR,0.5,10.0,0.7926,0.7599,0.1235
+random,node2vec Hadamard LR,1.0,0.01,0.8046,0.7635,0.1044
+random,node2vec Hadamard LR,1.0,0.1,0.8044,0.7619,0.1044
+random,node2vec Hadamard LR,1.0,1.0,0.8043,0.7617,0.1053
+random,node2vec Hadamard LR,1.0,10.0,0.8043,0.7617,0.1053
+random,node2vec Hadamard LR,2.0,0.01,0.8068,0.7779,0.1535
+random,node2vec Hadamard LR,2.0,0.1,0.806,0.776,0.1469
+random,node2vec Hadamard LR,2.0,1.0,0.8059,0.7757,0.1488
+random,node2vec Hadamard LR,2.0,10.0,0.8059,0.7757,0.1488
+random,node2vec concat LR,0.5,0.01,0.9637,0.9641,0.7277
+random,node2vec concat LR,0.5,0.1,0.9704,0.9712,0.7628
+random,node2vec concat LR,0.5,1.0,0.9718,0.9726,0.7642
+random,node2vec concat LR,0.5,10.0,0.9719,0.9727,0.7679
+random,node2vec concat LR,1.0,0.01,0.9658,0.9652,0.7094
+random,node2vec concat LR,1.0,0.1,0.9723,0.9719,0.7277
+random,node2vec concat LR,1.0,1.0,0.9725,0.972,0.7277
+random,node2vec concat LR,1.0,10.0,0.9724,0.9719,0.7351
+random,node2vec concat LR,2.0,0.01,0.9561,0.9548,0.6233
+random,node2vec concat LR,2.0,0.1,0.9642,0.9641,0.6921
+random,node2vec concat LR,2.0,1.0,0.9657,0.9655,0.6949
+random,node2vec concat LR,2.0,10.0,0.9658,0.9656,0.6912
+hard,node2vec cosine,0.5,,0.4576,0.4507,0.0089
+hard,node2vec cosine,1.0,,0.4643,0.4533,0.0075
+hard,node2vec cosine,2.0,,0.4583,0.4506,0.0098
+hard,node2vec Hadamard LR,0.5,0.01,0.6271,0.6011,0.0449
+hard,node2vec Hadamard LR,0.5,0.1,0.6246,0.5985,0.0416
+hard,node2vec Hadamard LR,0.5,1.0,0.6244,0.5983,0.0412
+hard,node2vec Hadamard LR,0.5,10.0,0.6243,0.5982,0.0412
+hard,node2vec Hadamard LR,1.0,0.01,0.6418,0.6182,0.0543
+hard,node2vec Hadamard LR,1.0,0.1,0.6396,0.6165,0.0543
+hard,node2vec Hadamard LR,1.0,1.0,0.6393,0.6163,0.0538
+hard,node2vec Hadamard LR,1.0,10.0,0.6393,0.6163,0.0538
+hard,node2vec Hadamard LR,2.0,0.01,0.629,0.5871,0.0248
+hard,node2vec Hadamard LR,2.0,0.1,0.6267,0.5844,0.0243
+hard,node2vec Hadamard LR,2.0,1.0,0.6263,0.5841,0.0243
+hard,node2vec Hadamard LR,2.0,10.0,0.6263,0.584,0.0243
+hard,node2vec concat LR,0.5,0.01,0.6965,0.6782,0.0852
+hard,node2vec concat LR,0.5,0.1,0.6928,0.6712,0.0786
+hard,node2vec concat LR,0.5,1.0,0.6924,0.6701,0.0796
+hard,node2vec concat LR,0.5,10.0,0.6923,0.6699,0.0781
+hard,node2vec concat LR,1.0,0.01,0.6855,0.6756,0.1034
+hard,node2vec concat LR,1.0,0.1,0.678,0.6673,0.0931
+hard,node2vec concat LR,1.0,1.0,0.6768,0.6661,0.0931
+hard,node2vec concat LR,1.0,10.0,0.6766,0.6659,0.0931
+hard,node2vec concat LR,2.0,0.01,0.6821,0.6647,0.0679
+hard,node2vec concat LR,2.0,0.1,0.6742,0.6578,0.0688
+hard,node2vec concat LR,2.0,1.0,0.673,0.6567,0.0711
+hard,node2vec concat LR,2.0,10.0,0.6729,0.6567,0.0707
