@@ -114,6 +114,8 @@ def main(argv=None) -> None:
             print("note: hard-negative models were trained on pairs that link in the window; ranking every "
                   "possible target is outside that task (use --pairs with linked pairs, or random negatives)")
         pairs = candidate_pairs(split, args.source)
+    if pairs.empty:
+        raise SystemExit("no scorable pairs left after filtering")
     X = FeatureBuilder(split).features(pairs)[cols]
     # rank by log-odds: with random negatives many probabilities round to 1.0 and would tie
     out = pairs.assign(score=score(model, X), log_odds=model.decision_function(X),

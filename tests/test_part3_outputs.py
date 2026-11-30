@@ -148,3 +148,13 @@ def test_committed_main_table_matches_per_method_results():
         row = t[(t.negatives == kind) & (t.method == m)].iloc[0]
         assert abs(row.test_roc_auc - auc) <= 1e-4 and abs(row.test_ap - ap) <= 1e-4, (kind, m)
         assert row.auc_lo <= row.test_roc_auc <= row.auc_hi
+
+
+def test_predict_exits_cleanly_when_no_pairs_left(tmp_path, monkeypatch):
+    e = _random_edges(seed=7)
+    monkeypatch.setattr(predict, "load_model", lambda kind: ("LR", {}, None, []))
+    monkeypatch.setattr(predict, "load_edges", lambda: e)
+    f = tmp_path / "pairs.csv"
+    pd.DataFrame({"src": ["not_a_subreddit"], "dst": ["also_not"]}).to_csv(f, index=False)
+    with pytest.raises(SystemExit, match="no scorable pairs"):
+        predict.main(["--pairs", str(f), "--cutoff", "2016-06-01", "--out", str(tmp_path / "o.csv")])
