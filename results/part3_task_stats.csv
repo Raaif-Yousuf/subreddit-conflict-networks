@@ -1,0 +1,4 @@
+split,graph_end,label_end,graph_nodes,graph_links,label_window_links,neg_pairs_new_endpoint,positives,random_negatives,hard_negatives,hard_pool,label_window_pairs,label_pairs_with_past_neg
+train,2016-04-01,2016-07-01,7252,421107,56576,187,2400,2400,2400,22645,30837,5792
+val,2016-07-01,2016-10-01,7455,477683,57240,231,2471,2471,2471,22355,30870,6044
+test,2016-10-01,2017-05-01,7641,534923,143670,639,5537,5537,5537,47152,61930,9241

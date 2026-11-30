@@ -27,11 +27,14 @@ python src/download.py
 | 8. Part 2 polarization, RQ1 (#15), after 6 and 7 | `python part2_polarization.py` (~5 min) | `results/part2_polarization.csv`, `results/part2_polarization_seeds.csv`, `results/part2_hostility_matrix.csv`, `results/part2_hostility_long.csv`, `figures/part2_hostility.*` |
 | 9. Part 2 negative edges vs. communities (#16), after 6 | `python part2_negative_edges.py` (~2 min) | `results/part2_partition_ari.csv`, `results/part2_partition_variants.csv`, `results/part2_partition_memberships.csv` |
 | 10. Part 2 temporal + burstiness, RQ3 (#17), after 6, 7 and 8 | `python part2_temporal.py` (~1 min) | `results/part2_temporal_quarters.csv`, `results/part2_temporal_polarization.csv`, `results/part2_community_tracking.csv`, `results/part2_hostility_time.csv`, `results/part2_burstiness.csv`, `results/part2_burst_top_weeks.csv`, `figures/part2_hostility_time.*`, `figures/part2_burstiness.*` |
+| 11. Part 3 task setup, RQ4 (#19) | `python part3_task.py` | `results/part3_task_stats.csv`; `part3_task.py` holds the shared splits, pair sampling and metrics for every Part 3 method |
+| 12. Part 3 heuristic baselines (#20) | `python part3_heuristics.py` | `results/part3_heuristics.csv` |
+| 13. Part 3 feature models (#21) | `python part3_features.py` (~4 min) | `results/part3_feature_models.csv`, `results/part3_feature_tuning.csv`, `results/part3_feature_importance.csv` |
 
 `src/load.py` has the shared loaders: `load_edges`, `load_graph` (date range or `window="2016Q3"`), `load_snapshot`, `list_snapshots`, `load_core_nodes`, `aggregate`, and `to_undirected_signed` (one sign per pair, for triads and community detection).
 
 Check the data contract with `python -m pytest tests` from the repo root.
 
 ## Reports
-- `results/part1_SUMMARY.md`, `results/part2_SUMMARY.md`: per-part results, caveats, methods blurbs
+- `results/part1_SUMMARY.md`, `results/part2_SUMMARY.md`, `results/part3_SUMMARY.md` (draft, #19–#21): per-part results, caveats, methods blurbs
 - `report/project_update.pdf`: merged Proposal + Project Update (11/24)
