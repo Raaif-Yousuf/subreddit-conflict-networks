@@ -1,0 +1,4 @@
+split,graph_end,label_end,graph_nodes,graph_links,label_window_links,window_neg_pairs_all_subreddits,window_neg_pairs_non_candidate,positives,random_negatives,hard_negatives,hard_pool,label_window_pairs,label_pairs_with_past_neg,repeat_neg_pairs
+train,2016-04-01,2016-07-01,5515,402908,47422,5256,1239,2074,2074,2074,18907,26633,5652,1943
+val,2016-07-01,2016-10-01,6041,461920,48729,5586,1401,2137,2137,2137,19418,27491,5936,2048
+test,2016-10-01,2017-05-01,6522,521752,120319,11712,3329,4874,4874,4874,40810,54752,9068,3509
