@@ -168,8 +168,9 @@ def test_tuning_never_reads_test():
 
     data = {("train", "random"): block(300, 0.5), ("val", "random"): block(200, 0.5),
             ("test", "random"): block(200, 0.5)}
-    r1, t1, _, p1 = pf.tune_and_test(data, "random", "Logistic Regression")
     Xt, yt = data["test", "random"]
-    data["test", "random"] = (Xt * -1, 1 - yt)
-    r2, t2, _, p2 = pf.tune_and_test(data, "random", "Logistic Regression")
-    assert p1 == p2 and t1 == t2 and r1["val_ap"] == r2["val_ap"] and r1["test_ap"] != r2["test_ap"]
+    swapped = {**data, ("test", "random"): (Xt * -1, 1 - yt)}
+    for model in pf.GRIDS:
+        r1, t1, _, p1 = pf.tune_and_test(data, "random", model)
+        r2, t2, _, p2 = pf.tune_and_test(swapped, "random", model)
+        assert p1 == p2 and t1 == t2 and r1["val_ap"] == r2["val_ap"] and r1["test_ap"] != r2["test_ap"]

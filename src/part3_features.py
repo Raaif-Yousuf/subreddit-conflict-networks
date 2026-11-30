@@ -145,7 +145,7 @@ def tune_and_test(data: dict, kind: str, mname: str, cols: list[str] | None = No
     for params in GRIDS[mname]:
         ev = evaluate(yva, score(make_model(mname, params).fit(Xtr, ytr), Xva))
         tuning.append({"negatives": kind, "model": mname, "params": str(params), **ev})
-        if best is None or ev["ap"] > best[1]["ap"]:
+        if best is None or ev["ap"] > best[1]["ap"]:  # strict: on a tie the earlier (simpler) config wins
             best = (params, ev)
     params, val_ev = best
     final = make_model(mname, params).fit(pd.concat([Xtr, Xva]), np.concatenate([ytr, yva]))

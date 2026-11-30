@@ -31,7 +31,7 @@ python src/download.py
 | 12. Part 3 heuristic baselines (#20) | `python part3_heuristics.py` (~30 s) | `results/part3_heuristics.csv` |
 | 13. Part 3 feature models (#21; imports code from `part1_roles.py` and `part2_communities.py`, needs none of their outputs) | `python part3_features.py` (~4 min) | `results/part3_feature_models.csv`, `results/part3_feature_tuning.csv`, `results/part3_feature_importance.csv` |
 
-`src/load.py` has the shared loaders: `load_edges`, `load_graph` (date range or `window="2016Q3"`), `load_snapshot`, `list_snapshots`, `load_core_nodes`, `aggregate`, and `to_undirected_signed` (one sign per pair, for triads and community detection).
+`src/load.py` has the shared loaders: `load_edges`, `load_graph` (date range or `window="2016Q3"`), `load_snapshot`, `list_snapshots`, `load_core_nodes`, `aggregate`, and `to_undirected_signed` (one sign per pair, for triads and community detection). Part 3 methods share `src/part3_task.py`: `build_splits` (history-only candidates via `history_core`, positives, random and hard negatives) and `evaluate` (ROC-AUC, AP, Hits@50).
 
 Check the data contract with `python -m pytest tests` from the repo root.
 
