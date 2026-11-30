@@ -101,3 +101,63 @@ def test_paired_bootstrap():
     assert all(v == 0 for v in same.values())
     better = pa.paired_bootstrap(y, s, s + y, rng, b=50)             # alt adds +1 to every positive
     assert better["d_auc_lo"] > 0 and better["d_ap_lo"] > 0
+
+
+def _synthetic_splits(seed=5):
+    e = _random_edges(n_nodes=30, n_edges=3000, seed=seed)
+    return {name: pt.build_split(name, e) for name in pt.SPLITS}
+
+
+def test_node2vec_run_end_to_end(monkeypatch):
+    monkeypatch.setattr(n2v, "WALKS_PER_NODE", 2)
+    monkeypatch.setattr(n2v, "WALK_LENGTH", 8)
+    monkeypatch.setattr(n2v, "EPOCHS", 1)
+    splits = _synthetic_splits()
+    res, tun = n2v.run(splits, qs=(1.0,))
+    assert {(r["negatives"], r["method"]) for r in res} == {
+        (k, m) for k in pt.NEG_KINDS for m in ["node2vec cosine", *n2v.METHODS]}
+    assert len(tun) == len(pt.NEG_KINDS) * (1 + len(n2v.METHODS) * len(n2v.CS))
+    aligned, raw = n2v.split_embeddings(splits, 1.0)
+    assert aligned["train"] is raw["train"] and not np.allclose(aligned["test"], raw["test"])
+    for name in ("val", "test"):  # rotation keeps norms; alignment brings vectors closer to train
+        assert np.allclose(np.linalg.norm(aligned[name], axis=1), np.linalg.norm(raw[name], axis=1))
+    q = n2v.alignment_quality(splits, 1.0)
+    byk = {(r["split"], r["vectors"]): r["mean_cosine"] for r in q}
+    assert byk["test", "aligned"] > byk["test", "unaligned"]
+
+
+def test_gnn_run_and_summarize(monkeypatch):
+    monkeypatch.setattr(gnn, "MAX_EPOCHS", 10)
+    monkeypatch.setattr(gnn, "HIDDEN", (8,))
+    splits = _synthetic_splits()
+    res, tun = gnn.run(splits, convs=("GraphSAGE",), seeds=(42, 0))
+    df = gnn.summarize(res)
+    assert len(df) == len(pt.NEG_KINDS) * (2 + 2)                   # 2 seeds + mean + sd per kind
+    mean, sd = df[df.seed == "mean"], df[df.seed == "sd"]
+    assert mean["val_ap"].notna().all() and sd["val_ap"].isna().all()
+    per = df[~df.seed.isin(["mean", "sd"])]
+    assert np.allclose(mean["test_ap"].to_numpy(), per.groupby("negatives", sort=False)["test_ap"].mean().to_numpy())
+
+
+def test_positive_only_graph_has_no_negative_edges():
+    s = pt.build_split("train", _random_edges(seed=6))
+    g = gnn.GraphData(s, positive_only=True)
+    idx = {n: i for i, n in enumerate(s.nodes)}
+    neg_only = s.hist[s.hist.sign < 0].merge(s.hist[s.hist.sign > 0][["src", "dst"]], how="left",
+                                              on=["src", "dst"], indicator=True)
+    neg_only = neg_only[neg_only["_merge"] == "left_only"]
+    pos_und = {(idx[a], idx[b]) for a, b in zip(s.hist.src[s.hist.sign > 0], s.hist.dst[s.hist.sign > 0])}
+    pos_und |= {(b, a) for a, b in pos_und}
+    assert set(map(tuple, g.edge_index.numpy().T)) == pos_und         # exactly the positive links, both ways
+    assert len(neg_only) > 0                                           # the toy graph has negative-only pairs
+
+
+def test_feature_ablations_drop_exact_columns(monkeypatch):
+    monkeypatch.setattr(pa, "B", 5)
+    monkeypatch.setattr(pa, "GRIDS", {"Logistic Regression": [{"C": 1.0}]})
+    rows = pa.feature_ablations(_synthetic_splits())
+    n = {(r["variant"], r["negatives"]): r["n_features"] for r in rows}
+    full = n["all links, signed", "hard"]
+    assert n["all links, unsigned", "hard"] == n["positive links only", "hard"] == full - len(pf.NEGATIVITY)
+    assert n["- same_community", "hard"] == full - 1 and n["- community features", "hard"] == full - len(pf.COMMUNITY)
+    assert all(np.isnan(r.get("d_auc_lo", np.nan)) == (r["variant"] == "all links, signed") for r in rows)

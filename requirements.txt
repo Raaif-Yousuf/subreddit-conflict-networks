@@ -1,13 +1,15 @@
-pandas
-pyarrow
-networkx
-numpy
-scipy
-scikit-learn
-matplotlib
-python-igraph
-leidenalg
-pytest
-torch
-torch_geometric
-gensim
+# Versions used to produce the committed results (exact reruns of node2vec / GNN depend on them).
+# CPU-only torch is enough; no GPU is needed.
+pandas==3.1.1
+pyarrow==26.0.1
+networkx==3.7
+numpy==2.5.5
+scipy==1.18.1
+scikit-learn==1.9.1
+matplotlib==3.11.2
+python-igraph==1.0.0
+leidenalg==0.12.0
+pytest==9.2.0
+torch==2.15.0
+torch_geometric==2.8.1
+gensim==4.4.0

@@ -7,7 +7,8 @@ Input-graph ablation (does the model need to see negative links?)
   all links, signed    the main setting: every link, and the features that use signs (NEGATIVITY in
                        part3_features.py: retaliation, attacker x target, negative counts and ratios,
                        community negativity rates)
-  all links, unsigned  same graph, sign features removed (the model sees who linked, not how)
+  all links, unsigned  same graph, sign features removed (the model sees who linked, not how; only
+                       same_community still comes from Leiden on positive links)
   positive links only  negative links removed from the graph itself, sign features removed
   for: logistic regression and gradient boosting (feature models), node2vec Hadamard / concat LR,
   GraphSAGE (its node features lose the negative counts and ratios when unsigned / positive-only).
@@ -20,7 +21,7 @@ label) of the test AUC and AP difference to the main setting, with 95% percentil
 GraphSAGE rows are means over its seeds, with the seed sd.
 
 Outputs: results/part3_ablations.csv
-Run (from src/): python part3_ablations.py   (~40 min; reuses the node2vec / node-stat caches)
+Run (from src/): python part3_ablations.py   (~45 min; reuses the node2vec / node-stat caches)
 """
 import numpy as np
 import pandas as pd

@@ -19,7 +19,8 @@ Protocol (as in part3_features.py): fit on train, choose q and C by val AP, refi
 score test once. p = 1 throughout.
 
 Outputs: results/part3_node2vec.csv (chosen config, val and test metrics),
-         results/part3_node2vec_tuning.csv (every config's val scores)
+         results/part3_node2vec_tuning.csv (every config's val scores),
+         results/part3_node2vec_alignment.csv (mean cosine to the train vector, before / after rotation)
 Run (from src/): python part3_node2vec.py   (~20 min on first run: 9 single-threaded word2vec fits so
 the vectors are reproducible; they are cached in data/processed/part3_cache/, later runs take ~1 min)
 """
@@ -124,17 +125,37 @@ def make_lr(C: float):
     return make_pipeline(StandardScaler(), LogisticRegression(C=C, max_iter=5000))
 
 
+def cache_key(hist: pd.DataFrame, nodes: list[str]) -> str:
+    """Hash of the input graph and node list, so a changed split never reuses a stale embedding."""
+    h = int(pd.util.hash_pandas_object(hist[["src", "dst"]], index=False).sum())
+    h += int(pd.util.hash_pandas_object(pd.Series(nodes), index=False).sum())
+    return f"{len(nodes)}_{len(hist)}_{h % (1 << 48):x}"
+
+
+def alignment_quality(splits: dict[str, Split], q: float) -> list[dict]:
+    """Mean cosine between each subreddit's val/test vector and its train vector, before and after rotation."""
+    aligned, raw = split_embeddings(splits, q)
+    rows = []
+    for name in ("val", "test"):
+        common = raw[name].index.intersection(raw["train"].index)
+        ref = raw["train"].loc[common].to_numpy()
+        for kind, emb in (("unaligned", raw[name]), ("aligned", aligned[name])):
+            x = emb.loc[common].to_numpy()
+            cos = (x * ref).sum(1) / np.maximum(np.linalg.norm(x, axis=1) * np.linalg.norm(ref, axis=1), 1e-12)
+            rows.append({"q": q, "split": name, "vectors": kind, "shared_nodes": len(common), "mean_cosine": cos.mean()})
+    return rows
+
+
 def split_embeddings(splits: dict[str, Split], q: float, positive_only: bool = False) -> tuple[dict, dict]:
     """(aligned, raw): one embedding per split from that split's graph; aligned rotates val and test onto train."""
     raw = {}
     CACHE.mkdir(parents=True, exist_ok=True)
     for name, s in splits.items():
-        graph = "pos" if positive_only else "all"
-        path = CACHE / f"n2v_{name}_{graph}_p{P}_q{q}_d{DIM}_l{WALK_LENGTH}_n{WALKS_PER_NODE}_s{SEED}.parquet"
+        hist = s.hist[s.hist["sign"] > 0] if positive_only else s.hist
+        path = CACHE / f"n2v_{cache_key(hist, s.nodes)}_p{P}_q{q}_d{DIM}_l{WALK_LENGTH}_n{WALKS_PER_NODE}"                        f"_w{WINDOW}_e{EPOCHS}_s{SEED}.parquet"
         if path.exists():
             raw[name] = pd.read_parquet(path)
         else:
-            hist = s.hist[s.hist["sign"] > 0] if positive_only else s.hist
             raw[name] = embed(hist, s.nodes, q)
             raw[name].columns = raw[name].columns.astype(str)
             raw[name].to_parquet(path)
@@ -182,6 +203,9 @@ def main() -> None:
     results, tuning = run(build_splits(), label="all links")
     pd.DataFrame(results).drop(columns="variant").round(4).to_csv(RES / "part3_node2vec.csv", index=False)
     pd.DataFrame(tuning).drop(columns="variant").round(4).to_csv(RES / "part3_node2vec_tuning.csv", index=False)
+    splits = build_splits()
+    pd.DataFrame([r for q in QS for r in alignment_quality(splits, q)]).round(4).to_csv(
+        RES / "part3_node2vec_alignment.csv", index=False)
 
 
 if __name__ == "__main__":

@@ -5,16 +5,15 @@ unweighted message-passing graph (all signs, or positive links only for the #24 
 Node features: Part 1 node stats of the split's graph (log degrees and link counts, negative links,
 negative ratios, log PageRank, log betweenness), z-scored within each split so the growing graph
 does not shift their scale. We use these "degree features" rather than the SNAP 300-d subreddit
-embeddings, which were trained on user activity spanning the whole dataset (2014-2017), i.e. they
-would leak test-period information into the input.
+embeddings, which are not time-sliced, so they may include test-period activity.
 
 Model: 2 graph-conv layers (SAGEConv mean aggregation, or GCNConv) -> node vectors h; a directed
 pair (u, v) is scored by an MLP on [h_u, h_v, h_u * h_v] (the order makes it directional).
 Supervision: the split's own labelled pairs (temporal supervision, not edge masking), trained with
 binary cross-entropy, separately for random and hard negatives.
 
-Protocol (same as the other Part 3 methods): train on train pairs; choose layer type, hidden size
-and the number of epochs by val AP (seed 42); refit on train + val pairs (each pair uses its own
+Protocol (same as the other Part 3 methods): train on train pairs; for each layer type (both are
+reported), choose the hidden size and the number of epochs by val AP (seed 42); refit on train + val pairs (each pair uses its own
 split's graph) for the chosen epochs; score test once. The refit and test are repeated for SEEDS,
 and we report the mean and standard deviation.
 
@@ -45,9 +44,6 @@ PATIENCE = 50
 LOG_STATS = ["out_degree", "in_degree", "links_out", "links_in", "neg_out", "neg_in", "pagerank", "betweenness"]
 RAW_STATS = ["neg_out_ratio", "neg_in_ratio"]
 NEG_STATS = {"neg_out", "neg_in", "neg_out_ratio", "neg_in_ratio"}
-
-torch.use_deterministic_algorithms(True)
-
 
 class GraphData:
     """Tensors for one split: node features, undirected edge_index, labelled pairs per negative kind."""
@@ -100,6 +96,7 @@ def train(graphs: list[GraphData], kind: str, conv, hidden: int, seed: int, epoc
           val: GraphData | None = None) -> tuple[nn.Module, list[dict]]:
     """Full-batch training on the pairs of `graphs`. With `val`, logs val metrics every EVAL_EVERY epochs
     and stops after PATIENCE epochs without a better val AP (returns the model at the last epoch run)."""
+    torch.use_deterministic_algorithms(True)  # bit-identical CPU reruns
     torch.manual_seed(seed)
     model = LinkGNN(graphs[0].x.shape[1], hidden, conv)
     opt = torch.optim.Adam(model.parameters(), lr=LR, weight_decay=WEIGHT_DECAY)
@@ -107,6 +104,7 @@ def train(graphs: list[GraphData], kind: str, conv, hidden: int, seed: int, epoc
     for ep in range(1, epochs + 1):
         model.train()
         opt.zero_grad()
+        # each split's mean BCE counts equally (train and val have similar pair counts)
         loss = sum(F.binary_cross_entropy_with_logits(model(g, *g.pairs[kind][:2]), g.pairs[kind][2]) for g in graphs)
         loss.backward()
         opt.step()

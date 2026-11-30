@@ -30,7 +30,7 @@ python src/download.py
 | 11. Part 3 task setup, RQ4 (#19) | `python part3_task.py` (~20 s) | `results/part3_task_stats.csv`; `part3_task.py` holds the shared splits, pair sampling and metrics for every Part 3 method |
 | 12. Part 3 heuristic baselines (#20) | `python part3_heuristics.py` (~30 s) | `results/part3_heuristics.csv` |
 | 13. Part 3 feature models (#21; imports code from `part1_roles.py` and `part2_communities.py`, needs none of their outputs) | `python part3_features.py` (~4 min) | `results/part3_feature_models.csv`, `results/part3_feature_tuning.csv`, `results/part3_feature_importance.csv` |
-| 14. Part 3 node2vec (#22) | `python part3_node2vec.py` (~20 min first run; embeddings cached in `data/processed/part3_cache/`) | `results/part3_node2vec.csv`, `results/part3_node2vec_tuning.csv` |
+| 14. Part 3 node2vec (#22) | `python part3_node2vec.py` (~20 min first run; embeddings cached in `data/processed/part3_cache/`) | `results/part3_node2vec.csv`, `results/part3_node2vec_tuning.csv`, `results/part3_node2vec_alignment.csv` |
 | 15. Part 3 GNN, GraphSAGE + GCN (#23) | `python part3_gnn.py` (~25 min on CPU) | `results/part3_gnn.csv`, `results/part3_gnn_tuning.csv` |
 | 16. Part 3 ablations (#24), after 14 (reuses its cache) | `python part3_ablations.py` (~45 min) | `results/part3_ablations.csv` |
 
