@@ -117,3 +117,18 @@ def test_static_strata():
     assert s1["n_pairs"] == 2 and s1["count"] == 2  # a->b and b->a
     p1 = r[(r["measure"] == "strat_neg_given_pos") & (r["stratum"] == "1")].iloc[0]
     assert p1["n_pairs"] == 2 and p1["count"] == 0  # c->d and d->c, both answered positively
+
+
+def test_pagerank_matches_igraph_and_is_deterministic():
+    import igraph as ig
+    import part1_roles as pr
+    rng = np.random.default_rng(0)
+    n, m = 60, 400
+    src, dst = rng.integers(0, n, m), rng.integers(0, n, m)
+    keep = src != dst
+    pairs = np.unique(np.stack([src[keep], dst[keep]], 1), axis=0)   # one edge per directed pair, some dangling
+    w = rng.integers(1, 10, len(pairs)).astype(float)
+    ours = pr.pagerank(pairs[:, 0], pairs[:, 1], w, n)
+    ref = ig.Graph(n=n, edges=pairs.tolist(), directed=True).pagerank(weights=w.tolist(), damping=0.85)
+    assert np.allclose(ours, ref, atol=1e-12) and np.isclose(ours.sum(), 1)
+    assert np.array_equal(ours, pr.pagerank(pairs[:, 0], pairs[:, 1], w, n))

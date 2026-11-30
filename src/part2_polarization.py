@@ -49,6 +49,7 @@ import pandas as pd
 from scipy.stats import norm
 
 from load import ROOT, aggregate, load_edges
+import plot_style  # shared figure style (#29)
 from part2_communities import SEEDS, leiden, to_igraph, undirected_weights
 
 RES = ROOT / "results"
@@ -202,15 +203,13 @@ def plot_hostility(long: pd.DataFrame, names: dict[int, str]) -> None:
         ax.set_xticks(range(len(comms)), [f"C{c}" for c in comms], fontsize=7)
         ax.set_yticks(range(len(comms)), ticks, fontsize=7)
         ax.set_xlabel("target community")
-        ax.set_title(title, fontsize=9)
+        ax.set_title(title)
     axes[0].set_ylabel("source community")
     fig.suptitle("Negative links between the largest Leiden communities (core graph, all years; "
-                 f"grey: < {MIN_CELL_LINKS} links or 0 negative)", fontsize=10)
+                 f"grey: < {MIN_CELL_LINKS} links or 0 negative)")
     fig.tight_layout()
     FIG.mkdir(exist_ok=True)
-    for ext in ("pdf", "png"):
-        fig.savefig(FIG / f"part2_hostility.{ext}", bbox_inches="tight", dpi=200)
-    plt.close(fig)
+    plot_style.save(fig, FIG / "part2_hostility")
 
 
 def main() -> None:

@@ -55,6 +55,7 @@ from scipy.stats import binomtest, spearmanr
 from sklearn.metrics import adjusted_rand_score
 
 from load import ROOT, list_snapshots, load_edges
+import plot_style  # shared figure style (#29)
 from part2_communities import SEED, leiden, to_igraph, undirected_weights
 from part2_polarization import polarization_rows
 
@@ -272,9 +273,7 @@ def top_weeks(edges: pd.DataFrame, k: int = 10) -> pd.DataFrame:
 def save(fig, name: str) -> None:
     """Write figures/<name>.pdf/.png; no PDF creation date, so reruns give identical files."""
     FIG.mkdir(exist_ok=True)
-    fig.savefig(FIG / f"{name}.pdf", bbox_inches="tight", metadata={"CreationDate": None})
-    fig.savefig(FIG / f"{name}.png", bbox_inches="tight", dpi=200)
-    plt.close(fig)
+    plot_style.save(fig, FIG / name)
 
 
 def plot_hostility_time(ht: pd.DataFrame, quarters: pd.DataFrame, names: dict[int, str]) -> None:
@@ -298,14 +297,13 @@ def plot_hostility_time(ht: pd.DataFrame, quarters: pd.DataFrame, names: dict[in
             if pset == "most_targeted":  # over-targeting is relative to the source's own rate: show it
                 ax.plot(x, 100 * g["src_quarter_rate"], color=line.get_color(), ls=":", lw=1,
                         label=f"C{i} {names[i]}: own rate to all labeled")
-        ax.plot(x, 100 * quarters["neg_rate"], color="black", ls="--", lw=1, label="all core links")
+        ax.plot(x, 100 * quarters["neg_rate"], color=plot_style.NEUTRAL, ls="--", lw=1, label="all core links")
         ax.set_xticks(x, qs, rotation=60, fontsize=7)
-        ax.axvline(len(qs) - 1.5, color="grey", lw=0.6, ls=":")
-        ax.set_title(title, fontsize=9)
+        ax.axvline(len(qs) - 1.5, color=plot_style.NEUTRAL, lw=0.6, ls=":")
+        ax.set_title(title)
         ax.legend(frameon=False, fontsize=6.5, loc="upper center", bbox_to_anchor=(0.5, -0.22))
     axes[0].set_ylabel("% negative links, source → target")
-    fig.suptitle("Hostility between labeled communities per quarter (bands: 95% Wilson CI; 2017Q2 = April only)",
-                 fontsize=10)
+    fig.suptitle("Hostility between labeled communities per quarter (bands: 95% Wilson CI; 2017Q2 = April only)")
     fig.tight_layout()
     save(fig, "part2_hostility_time")
 
@@ -321,12 +319,12 @@ def plot_burstiness(edges: pd.DataFrame) -> None:
     k = max(1, int(np.ceil(0.01 * n)))
     top = np.argsort(neg_c)[::-1][:k]
     fig, ax = plt.subplots(figsize=(8, 3))
-    ax.plot(dates, neg_c, lw=1, color="tab:red", label="negative links")
-    ax.plot(dates, pos_c / 10, lw=1, color="tab:blue", alpha=0.6, label="positive links / 10")
-    ax.scatter(dates[top], neg_c[top], color="black", zorder=3, s=15, label=f"top 1% weeks (k={k})")
+    ax.plot(dates, neg_c, lw=1, color=plot_style.NEGATIVE, label="negative links")
+    ax.plot(dates, pos_c / 10, lw=1, color=plot_style.POSITIVE, alpha=0.6, label="positive links / 10")
+    ax.scatter(dates[top], neg_c[top], color=plot_style.TEXT, zorder=3, s=15, label=f"top 1% weeks (k={k})")
     ax.set_ylabel("links per week (core graph)")
     ax.legend(frameon=False, fontsize=8)
-    ax.set_title("Weekly negative and positive links", fontsize=10)
+    ax.set_title("Weekly negative and positive links")
     fig.tight_layout()
     save(fig, "part2_burstiness")
 

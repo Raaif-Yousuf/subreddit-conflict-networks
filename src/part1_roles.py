@@ -12,7 +12,7 @@ Metrics per subreddit
 - links_out / links_in:   hyperlinks sent / received (posts)
 - neg_out / neg_in:       negative hyperlinks sent / received
 - neg_out_ratio / neg_in_ratio: neg_out / links_out and neg_in / links_in (NaN when 0 links)
-- pagerank: weighted by total links per pair, damping 0.85
+- pagerank: weighted by total links per pair, damping 0.85 (deterministic power iteration)
 - betweenness: exact, directed, unweighted, normalized (igraph)
 Groups
 - attacker: top N_TOP by neg_out; target: top N_TOP by neg_in; rest: neither.
@@ -30,15 +30,36 @@ import matplotlib.pyplot as plt
 import networkx as nx
 import numpy as np
 import pandas as pd
+import scipy.sparse as sp
 from scipy.stats import mannwhitneyu
 
 from load import ROOT, load_graph
+import plot_style  # shared figure style (#29)
 
 RES = ROOT / "results"
 FIG = ROOT / "figures"
 N_TOP = 100
 METRICS = ["out_degree", "in_degree", "pagerank", "betweenness", "neg_out_ratio", "neg_in_ratio"]
 LOG_METRICS = {"out_degree", "in_degree", "pagerank", "betweenness"}
+
+
+def pagerank(src: np.ndarray, dst: np.ndarray, w: np.ndarray, n: int, damping: float = 0.85,
+             tol: float = 1e-13, max_iter: int = 1000) -> np.ndarray:
+    """Weighted directed PageRank by power iteration (dangling nodes spread uniformly).
+
+    Same definition as igraph's PRPACK solver, but bit-for-bit deterministic: PRPACK differs between
+    runs at ~1e-14, which made results/part1_node_roles.csv change on every rerun."""
+    out_w = np.bincount(src, weights=w, minlength=n)
+    P = sp.csr_matrix((w / out_w[src], (dst, src)), shape=(n, n))  # column-stochastic over non-dangling
+    dangling = out_w == 0
+    x = np.full(n, 1.0 / n)
+    for _ in range(max_iter):
+        x_new = damping * (P @ x + x[dangling].sum() / n) + (1 - damping) / n
+        x_new /= x_new.sum()
+        if np.abs(x_new - x).sum() < tol:
+            return x_new
+        x = x_new
+    return x
 
 
 def node_roles(G: nx.DiGraph) -> pd.DataFrame:
@@ -59,7 +80,7 @@ def node_roles(G: nx.DiGraph) -> pd.DataFrame:
     df["neg_in_ratio"] = df["neg_in"] / df["links_in"].replace(0, np.nan)
 
     g = ig.Graph(n=n, edges=list(zip(src.tolist(), dst.tolist())), directed=True)
-    df["pagerank"] = g.pagerank(weights=w.tolist(), damping=0.85, directed=True)
+    df["pagerank"] = pagerank(src, dst, w, n)
     raw = np.array(g.betweenness(directed=True))
     df["betweenness"] = raw / ((n - 1) * (n - 2))  # normalized like networkx for directed graphs
     return df
@@ -93,7 +114,7 @@ def run_tests(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def plot(df: pd.DataFrame) -> None:
-    groups = [("attacker", "#c33"), ("target", "#36c"), ("rest", "#999")]
+    groups = [("attacker", plot_style.NEGATIVE), ("target", plot_style.SERIES[1]), ("rest", plot_style.NEUTRAL)]
     fig, axes = plt.subplots(2, 3, figsize=(9, 5))
     for ax, m in zip(axes.flat, METRICS):
         data = [df.loc[df[f"is_{gname}"], m].dropna() for gname, _ in groups]
@@ -104,13 +125,11 @@ def plot(df: pd.DataFrame) -> None:
         for patch, (_, color) in zip(bp["boxes"], groups):
             patch.set_facecolor(color)
             patch.set_alpha(0.5)
-        ax.set_title(m.replace("_", " "), fontsize=10)
-    fig.suptitle(f"Top-{N_TOP} attackers and targets vs. the rest (core graph)", fontsize=11)
+        ax.set_title(m.replace("_", " "))
+    fig.suptitle(f"Top-{N_TOP} attackers and targets vs. the rest (core graph)")
     fig.tight_layout()
     FIG.mkdir(exist_ok=True)
-    for ext in ("pdf", "png"):
-        fig.savefig(FIG / f"part1_roles.{ext}", bbox_inches="tight", dpi=200)
-    plt.close(fig)
+    plot_style.save(fig, FIG / "part1_roles")
 
 
 def main() -> None:

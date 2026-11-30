@@ -32,6 +32,7 @@ import numpy as np
 import pandas as pd
 
 from load import ROOT, load_graph, to_undirected_signed
+import plot_style  # shared figure style (#29)
 
 RES = ROOT / "results"
 FIG = ROOT / "figures"
@@ -117,19 +118,19 @@ def plot(df: pd.DataFrame) -> None:
     d = df[(df["tie_rule"] == "negative") & df["type"].isin(TYPES)]
     x = np.arange(len(d))
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(9, 3.2))
-    ax1.bar(x - 0.2, d["observed_share"], 0.4, label="observed", color="#c33")
+    ax1.bar(x - 0.2, d["observed_share"], 0.4, label="observed", color=plot_style.NEGATIVE)
     ax1.bar(x + 0.2, d["null_mean_share"], 0.4, yerr=d["null_std_share"],
-            label=f"sign-shuffled null (n={N_SHUFFLES})", color="#999", capsize=3)
+            label=f"sign-shuffled null (n={N_SHUFFLES})", color=plot_style.NEUTRAL, capsize=3)
     ax1.set_yscale("log")
     ax1.set_ylabel("share of triangles (log)")
     ax1.legend(frameon=False, fontsize=8)
     ticks = [f"{t}\n({'bal.' if BALANCED[t] else 'unbal.'})" for t in d["type"]]
     ax1.set_xticks(x, ticks)
-    colors = ["#36c" if BALANCED[t] else "#c33" for t in d["type"]]
+    colors = [plot_style.POSITIVE if BALANCED[t] else plot_style.NEGATIVE for t in d["type"]]
     for rule, marker in (("negative", "o"), ("positive", "s"), ("dropped", "^")):
         r = df[(df["tie_rule"] == rule) & df["type"].isin(TYPES)]
         ax2.scatter(x, r["ratio_to_null"], marker=marker, color=colors, label=f"ties {rule}", zorder=3)
-    ax2.axhline(1, color="#666", lw=0.8, ls="--")
+    ax2.axhline(1, color=plot_style.NEUTRAL, lw=0.8, ls="--")
     ax2.set_yscale("log")
     ax2.set_xticks(x, ticks)
     ax2.set_yticks([0.9, 1, 1.5, 2, 3])
@@ -138,13 +139,11 @@ def plot(df: pd.DataFrame) -> None:
     ax2.set_ylabel("observed / null share (log)")
     leg = ax2.legend(frameon=False, fontsize=8, title="blue = balanced, red = unbalanced", title_fontsize=7)
     for h in leg.legend_handles:
-        h.set_color("#555")
-    fig.suptitle("Signed triangles in the core graph (left: ties negative)", fontsize=11)
+        h.set_color(plot_style.TEXT_SECONDARY)
+    fig.suptitle("Signed triangles in the core graph (left: ties negative)")
     fig.tight_layout()
     FIG.mkdir(exist_ok=True)
-    for ext in ("pdf", "png"):
-        fig.savefig(FIG / f"part1_triads.{ext}", bbox_inches="tight", dpi=200)
-    plt.close(fig)
+    plot_style.save(fig, FIG / "part1_triads")
 
 
 def main() -> None:
