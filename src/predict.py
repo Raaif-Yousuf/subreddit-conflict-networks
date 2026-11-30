@@ -50,19 +50,38 @@ def cutoff_split(edges: pd.DataFrame, cutoff: str) -> Split:
     return Split("predict", cutoff, cutoff, hist, nodes, {})
 
 
+def past_negative(split: Split) -> set:
+    """(src, dst) pairs with a negative link before the cutoff: no longer a *first* negative link."""
+    neg = split.hist[split.hist["sign"] < 0]
+    return set(zip(neg["src"], neg["dst"]))
+
+
+def filter_pairs(split: Split, pairs: pd.DataFrame) -> pd.DataFrame:
+    """Keep user pairs the model can score: both endpoints candidates, src != dst, no earlier negative link."""
+    nodes = set(split.nodes)
+    ok = pairs["src"].isin(nodes) & pairs["dst"].isin(nodes) & (pairs["src"] != pairs["dst"])
+    if (~ok).any():
+        print(f"skipping {int((~ok).sum())} pairs with a non-candidate endpoint (or src == dst)")
+    old = past_negative(split)
+    seen = pd.Series([(a, b) in old for a, b in zip(pairs["src"], pairs["dst"])], index=pairs.index, dtype=bool)
+    if (ok & seen).any():
+        print(f"skipping {int((ok & seen).sum())} pairs that already had a negative link (not a first link)")
+    return pairs[ok & ~seen].reset_index(drop=True)
+
+
 def candidate_pairs(split: Split, sources: list[str]) -> pd.DataFrame:
     """Every (source, v) with v a candidate, v != source, and no negative link source -> v before."""
     unknown = [s for s in sources if s not in set(split.nodes)]
     if unknown:
         raise SystemExit(f"not a candidate before {split.start} (needs >= 20 earlier links): {unknown}")
-    neg = split.hist[split.hist["sign"] < 0]
-    old = set(zip(neg["src"], neg["dst"]))
+    old = past_negative(split)
     rows = [(s, v) for s in sources for v in split.nodes if v != s and (s, v) not in old]
     return pd.DataFrame(rows, columns=["src", "dst"])
 
 
 def explain(model, X: pd.DataFrame, k: int = 3) -> list[str]:
-    """Top-k features by contribution (standardized value x coefficient) for a logistic regression pipeline."""
+    """Top-k features pushing the score *up*: largest signed contribution (standardized value x
+    coefficient) for a logistic regression pipeline; empty strings for gradient boosting."""
     if not hasattr(model, "steps"):
         return [""] * len(X)
     Z = model[:-1].transform(X)
@@ -89,12 +108,11 @@ def main(argv=None) -> None:
     name, params, model, cols = load_model(args.negatives)
     split = cutoff_split(load_edges(), args.cutoff)
     if args.pairs:
-        pairs = pd.read_csv(args.pairs)[["src", "dst"]]
-        keep = pairs["src"].isin(split.nodes) & pairs["dst"].isin(split.nodes) & (pairs["src"] != pairs["dst"])
-        if (~keep).any():
-            print(f"skipping {int((~keep).sum())} pairs with a non-candidate endpoint")
-        pairs = pairs[keep].reset_index(drop=True)
+        pairs = filter_pairs(split, pd.read_csv(args.pairs)[["src", "dst"]])
     else:
+        if args.negatives == "hard":
+            print("note: hard-negative models were trained on pairs that link in the window; ranking every "
+                  "possible target is outside that task (use --pairs with linked pairs, or random negatives)")
         pairs = candidate_pairs(split, args.source)
     X = FeatureBuilder(split).features(pairs)[cols]
     # rank by log-odds: with random negatives many probabilities round to 1.0 and would tie

@@ -1,6 +1,6 @@
 # Figure captions (draft, for the paper and slides)
 
-All figures share one style (`src/plot_style.py`): the same fonts and sizes, a colorblind-checked palette in which **red is always negative links** and **blue positive links**, and gray for reference lines (chance, null models, baselines). Every figure is rebuilt by `run_all.sh`; numbers in the captions come from the matching `results/` CSV and `results/partN_SUMMARY.md`.
+All figures share one style (`src/plot_style.py`): the same fonts and sizes, a colorblind-checked palette in which **red is always negative links** and **blue positive links** (line charts of methods skip both), and gray for reference lines (chance, null models, baselines). Every figure is rebuilt by `run_all.sh`; numbers in the captions come from the matching `results/` CSV and `results/partN_SUMMARY.md`.
 
 | Figure | Script | Use |
 |---|---|---|
@@ -28,4 +28,4 @@ All figures share one style (`src/plot_style.py`): the same fonts and sizes, a c
 
 **part2_burstiness.** Weekly negative links (red) and positive links divided by 10 (blue) in the core graph; black dots mark the top 1% of weeks by negative links. Negative links are no burstier than linking overall (top-1% weeks hold 1.6% of negative links, the same as with signs shuffled).
 
-**part3_curves.** ROC (top) and precision-recall (bottom) curves on the test window (Oct 2016–Apr 2017) for predicting a subreddit's first negative link to another, with hard negatives (pairs that link only positively in the window, left) and random negatives (pairs that do not link, right). Lines: the best heuristic chosen on validation, logistic regression and gradient boosting on pair features, node2vec (Hadamard + node vectors) and GraphSAGE (seed 42; legend AUC/AP for GraphSAGE are means over 3 seeds). Dashed: chance. With hard negatives the learned models reach AUC 0.75–0.76 vs. 0.70 for the attacker's past negativity; with random negatives every method except node2vec's weaker variants is near ceiling.
+**part3_curves.** ROC (top) and precision-recall (bottom) curves on the test window (Oct 2016–Apr 2017) for predicting a subreddit's first negative link to another, with hard negatives (pairs that link only positively in the window, left) and random negatives (pairs that do not link, right). Lines: the best heuristic chosen on validation, logistic regression and gradient boosting on pair features, node2vec (Hadamard + node vectors) and GraphSAGE (seed 42; legend AUC/AP for GraphSAGE are means over 3 seeds). Dashed: chance. With hard negatives the learned models reach AUC 0.75–0.76 vs. 0.70 for the attacker's past negativity; with random negatives every plotted method is near ceiling (AUC ≥ 0.968).

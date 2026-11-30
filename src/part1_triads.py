@@ -134,6 +134,8 @@ def plot(df: pd.DataFrame) -> None:
     ax2.set_yscale("log")
     ax2.set_xticks(x, ticks)
     ax2.set_yticks([0.9, 1, 1.5, 2, 3])
+    ratios = df.loc[df["type"].isin(TYPES), "ratio_to_null"]
+    ax2.set_ylim(ratios.min() / 1.08, ratios.max() * 1.08)  # keep every marker inside the axes
     ax2.yaxis.set_major_formatter(matplotlib.ticker.FormatStrFormatter("%g"))
     ax2.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     ax2.set_ylabel("observed / null share (log)")

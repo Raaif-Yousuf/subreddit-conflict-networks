@@ -13,7 +13,8 @@ Table (results/part3_main_table.csv), one row per negatives x method:
   - test ROC-AUC / AP / Hits@50, val ROC-AUC / AP (GNNs: means over seeds)
   - 95% bootstrap intervals (B resamples of the test pairs, stratified by label) for AUC and AP
   - paired-bootstrap 95% intervals of the AUC / AP difference to the best heuristic, where the best
-    heuristic is chosen by val AP (not test). For GNNs the intervals use the seed-42 run.
+    heuristic is chosen by val AP (not test). For GNNs every resample averages the metric over the
+    seeds, so interval and point estimate measure the same seed-mean.
 Figure (figures/part3_curves.{pdf,png}): ROC and precision-recall curves on the test pairs, hard
 and random negatives, for the val-best heuristic, both feature models, node2vec concat LR and
 GraphSAGE (seed 42).
@@ -38,6 +39,7 @@ from part3_task import NEG_KINDS, RES, ROOT, SEED, build_splits, evaluate
 FIG = ROOT / "figures"
 B = 1000
 CURVE_METHODS = ["Logistic Regression", "Gradient Boosting", "node2vec concat LR", "GraphSAGE"]
+CURVE_COLORS = [plot_style.SERIES[i] for i in (1, 2, 3, 4, 6)]  # skip blue/red (link signs) and the 2nd green
 
 
 def test_scores(splits) -> tuple[dict, pd.DataFrame]:
@@ -50,9 +52,11 @@ def test_scores(splits) -> tuple[dict, pd.DataFrame]:
         H = X.scores(test.pairs[kind])
         for m in HEURISTICS:
             scores[kind, m] = H[m].to_numpy()
-            v = heur_val[(heur_val.split == "val") & (heur_val.negatives == kind) & (heur_val.method == m)].iloc[0]
+            sel = (heur_val.negatives == kind) & (heur_val.method == m)
+            v = heur_val[sel & (heur_val.split == "val")].iloc[0]
+            t = heur_val[sel & (heur_val.split == "test")].iloc[0]
             rows.append({"negatives": kind, "family": "heuristic", "method": m, "config": "",
-                         "val_roc_auc": v.roc_auc, "val_ap": v.ap, "n_seeds": 1})
+                         "val_roc_auc": v.roc_auc, "val_ap": v.ap, "n_seeds": 1, "_check": t.ap})
 
     fm = pd.read_csv(RES / "part3_feature_models.csv")
     data = build_features(splits)
@@ -90,15 +94,22 @@ def test_scores(splits) -> tuple[dict, pd.DataFrame]:
             model, _ = gnn.train([g["train"], g["val"]], r.negatives, gnn.CONVS[r.model], int(r.hidden), seed,
                                  epochs=int(r.epochs))
             per_seed.append(gnn.predict(model, g["test"], r.negatives))
-        scores[r.negatives, r.model] = per_seed  # list: seed 42 first
+        scores[r.negatives, r.model] = per_seed  # list: seed 42 first (curves use it)
         rows.append({"negatives": r.negatives, "family": "GNN", "method": r.model,
                      "config": f"hidden={r.hidden}, epochs={r.epochs}", "val_roc_auc": r.val_roc_auc,
                      "val_ap": r.val_ap, "n_seeds": len(seeds), "_check": r.test_ap})
     return scores, pd.DataFrame(rows)
 
 
+def _runs(s) -> list:
+    return s if isinstance(s, list) else [s]
+
+
 def bootstrap(y, scores: dict, ref_key, rng, b: int | None = None) -> dict:
-    """Per-method 95% intervals of AUC / AP, and of the paired difference to scores[ref_key]."""
+    """Per-method 95% intervals of AUC / AP, and of the paired difference to scores[ref_key].
+
+    A value of `scores` is one score array, or a list of arrays (one per seed); for a list, each
+    resample's metric is the mean over the seeds."""
     b = B if b is None else b
     y = np.asarray(y)
     pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
@@ -108,8 +119,9 @@ def bootstrap(y, scores: dict, ref_key, rng, b: int | None = None) -> dict:
     for i in range(b):  # the same resample for every method, so differences are paired
         idx = np.concatenate([rng.choice(pos, len(pos)), rng.choice(neg, len(neg))])
         for k in keys:
-            auc[k][i] = roc_auc_score(y[idx], scores[k][idx])
-            ap[k][i] = average_precision_score(y[idx], scores[k][idx])
+            runs = _runs(scores[k])
+            auc[k][i] = np.mean([roc_auc_score(y[idx], r[idx]) for r in runs])
+            ap[k][i] = np.mean([average_precision_score(y[idx], r[idx]) for r in runs])
     q = lambda a: (np.percentile(a, 2.5), np.percentile(a, 97.5))  # noqa: E731
     out = {}
     for k in keys:
@@ -129,12 +141,9 @@ def main_table(splits, scores: dict, rows: pd.DataFrame) -> pd.DataFrame:
         sub = rows[rows.negatives == kind]
         heur = sub[sub.family == "heuristic"]
         best_heur = heur.loc[heur.val_ap.idxmax(), "method"]  # chosen on val, not test
-        point = {m: (scores[kind, m] if not isinstance(scores[kind, m], list) else scores[kind, m][0])
-                 for m in sub.method}
-        ci = bootstrap(y, point, best_heur, rng)
+        ci = bootstrap(y, {m: scores[kind, m] for m in sub.method}, best_heur, rng)
         for r in sub.to_dict("records"):
-            s = scores[kind, r["method"]]
-            evs = [evaluate(y, x) for x in (s if isinstance(s, list) else [s])]
+            evs = [evaluate(y, x) for x in _runs(scores[kind, r["method"]])]
             ev = {k: np.mean([e[k] for e in evs]) for k in evs[0]}
             if "_check" in r and not pd.isna(r["_check"]):
                 assert abs(ev["ap"] - r["_check"]) < 6e-5, (kind, r["method"], ev["ap"], r["_check"])
@@ -154,15 +163,14 @@ def plot_curves(splits, scores: dict, table: pd.DataFrame) -> None:
         heur = table[(table.negatives == kind) & table.best_heuristic].method.iloc[0]
         methods = [heur] + CURVE_METHODS
         for i, m in enumerate(methods):
-            s = scores[kind, m]
-            s = s[0] if isinstance(s, list) else s
+            s = _runs(scores[kind, m])[0]  # GNN curves: seed 42
             auc = table[(table.negatives == kind) & (table.method == m)].test_roc_auc.iloc[0]
             ap = table[(table.negatives == kind) & (table.method == m)].test_ap.iloc[0]
             label = f"{m}{' (heuristic)' if i == 0 else ''}"
             fpr, tpr, _ = roc_curve(y, s)
-            axes[0, col].plot(fpr, tpr, color=plot_style.SERIES[i], lw=1.6, label=f"{label}  AUC {auc:.3f}")
+            axes[0, col].plot(fpr, tpr, color=CURVE_COLORS[i], lw=1.6, label=f"{label}  AUC {auc:.3f}")
             prec, rec, _ = precision_recall_curve(y, s)
-            axes[1, col].plot(rec, prec, color=plot_style.SERIES[i], lw=1.6, label=f"{label}  AP {ap:.3f}")
+            axes[1, col].plot(rec, prec, color=CURVE_COLORS[i], lw=1.6, label=f"{label}  AP {ap:.3f}")
         axes[0, col].plot([0, 1], [0, 1], color=plot_style.NEUTRAL, lw=1, ls="--")
         axes[1, col].axhline(y.mean(), color=plot_style.NEUTRAL, lw=1, ls="--")
         axes[0, col].set(title=f"ROC, {kind} negatives", xlabel="False positive rate", ylabel="True positive rate",

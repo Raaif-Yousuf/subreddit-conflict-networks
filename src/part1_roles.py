@@ -121,7 +121,8 @@ def plot(df: pd.DataFrame) -> None:
         if m in LOG_METRICS:
             data = [d[d > 0] for d in data]
             ax.set_yscale("log")
-        bp = ax.boxplot(data, tick_labels=[gname for gname, _ in groups], showfliers=False, patch_artist=True)
+        bp = ax.boxplot(data, tick_labels=[gname for gname, _ in groups], showfliers=False, patch_artist=True,
+                        medianprops={"color": plot_style.TEXT})
         for patch, (_, color) in zip(bp["boxes"], groups):
             patch.set_facecolor(color)
             patch.set_alpha(0.5)

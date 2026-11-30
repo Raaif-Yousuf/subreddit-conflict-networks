@@ -70,3 +70,81 @@ def test_plot_style_save_is_reproducible(tmp_path):
         plot_style.save(fig, tmp_path / name)
     assert (tmp_path / "a.pdf").read_bytes() == (tmp_path / "b.pdf").read_bytes()
     assert (tmp_path / "a.png").exists() and plt.rcParams["axes.spines.top"] is False
+
+
+def test_filter_pairs_drops_past_negative_and_unknown_pairs():
+    e = _random_edges(seed=7)
+    s = predict.cutoff_split(e, "2016-06-01")
+    old = sorted(predict.past_negative(s))
+    a, b = s.nodes[0], s.nodes[1]
+    fresh = next((u, v) for u in s.nodes for v in s.nodes if u != v and (u, v) not in set(old))
+    pairs = pd.DataFrame([old[0], fresh, ("not_a_subreddit", b), (a, a)], columns=["src", "dst"])
+    kept = predict.filter_pairs(s, pairs)
+    assert list(zip(kept.src, kept.dst)) == [fresh]
+
+
+def test_bootstrap_averages_seed_lists():
+    y = np.repeat([1, 0], 50)
+    rng = np.random.default_rng(0)
+    s1, s2 = rng.random(100) + 0.3 * y, rng.random(100) + 0.3 * y
+    out = pm.bootstrap(y, {"ref": s1, "multi": [s1, s2]}, "ref", np.random.default_rng(1), b=200)
+    lo, hi = out["multi"]["auc_lo"], out["multi"]["auc_hi"]
+    from sklearn.metrics import roc_auc_score
+    assert lo <= (roc_auc_score(y, s1) + roc_auc_score(y, s2)) / 2 <= hi
+
+
+class _FakeSplit:
+    def __init__(self, ys):
+        self.pairs = {k: pd.DataFrame({"y": y}) for k, y in ys.items()}
+
+
+def test_main_table_picks_best_heuristic_on_val_and_averages_seeds():
+    rng = np.random.default_rng(3)
+    y = np.repeat([1, 0], 60)
+    good, bad = rng.random(120) + 0.8 * y, rng.random(120) + 0.1 * y
+    seeds = [rng.random(120) + 0.4 * y for _ in range(3)]
+    splits = {"test": _FakeSplit({k: y for k in pt.NEG_KINDS})}
+    scores, rows = {}, []
+    for k in pt.NEG_KINDS:
+        # "val_best" has the higher val AP but the worse test scores: the choice must follow val
+        scores[k, "val_best"], scores[k, "test_best"], scores[k, "gnn"] = bad, good, seeds
+        rows += [{"negatives": k, "family": "heuristic", "method": "val_best", "config": "", "val_roc_auc": .9,
+                  "val_ap": .9, "n_seeds": 1},
+                 {"negatives": k, "family": "heuristic", "method": "test_best", "config": "", "val_roc_auc": .5,
+                  "val_ap": .5, "n_seeds": 1},
+                 {"negatives": k, "family": "GNN", "method": "gnn", "config": "", "val_roc_auc": .7,
+                  "val_ap": .7, "n_seeds": 3, "_check": np.mean([pt.evaluate(y, s)["ap"] for s in seeds])}]
+    monkey_b, pm.B = pm.B, 50
+    try:
+        t = pm.main_table(splits, scores, pd.DataFrame(rows))
+    finally:
+        pm.B = monkey_b
+    for k in pt.NEG_KINDS:
+        sub = t[t.negatives == k].set_index("method")
+        assert sub.best_heuristic.to_dict() == {"val_best": True, "test_best": False, "gnn": False}
+        assert np.isnan(sub.loc["val_best", "d_auc_vs_heur_lo"]) and sub.loc["test_best", "d_auc_vs_heur_lo"] > 0
+        mean_auc = np.mean([pt.evaluate(y, s)["roc_auc"] for s in seeds])
+        assert sub.loc["gnn", "test_roc_auc"] == pytest.approx(mean_auc)
+        assert sub.loc["gnn", "auc_lo"] <= mean_auc <= sub.loc["gnn", "auc_hi"]
+    assert list(t.columns[:3]) == ["negatives", "family", "method"]
+
+
+def test_committed_main_table_matches_per_method_results():
+    """Data-free: the committed main table agrees with every per-method results CSV (4 decimals)."""
+    res = pt.RES
+    t = pd.read_csv(res / "part3_main_table.csv")
+    h = pd.read_csv(res / "part3_heuristics.csv")
+    fm = pd.read_csv(res / "part3_feature_models.csv")
+    nv = pd.read_csv(res / "part3_node2vec.csv")
+    gn = pd.read_csv(res / "part3_gnn.csv")
+    expected = []
+    for r in h[h.split == "test"].itertuples():
+        expected.append((r.negatives, r.method, r.roc_auc, r.ap))
+    expected += [(r.negatives, r.model, r.test_roc_auc, r.test_ap) for r in fm.itertuples()]
+    expected += [(r.negatives, r.method, r.test_roc_auc, r.test_ap) for r in nv.itertuples()]
+    expected += [(r.negatives, r.model, r.test_roc_auc, r.test_ap) for r in gn[gn.seed == "mean"].itertuples()]
+    assert len(expected) == len(t)
+    for kind, m, auc, ap in expected:
+        row = t[(t.negatives == kind) & (t.method == m)].iloc[0]
+        assert abs(row.test_roc_auc - auc) <= 1e-4 and abs(row.test_ap - ap) <= 1e-4, (kind, m)
+        assert row.auc_lo <= row.test_roc_auc <= row.auc_hi
