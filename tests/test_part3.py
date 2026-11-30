@@ -12,6 +12,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import part3_features as pf  # noqa: E402
 import part3_heuristics as ph  # noqa: E402
 import part3_task as pt  # noqa: E402
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _tmp_cache(tmp_path, monkeypatch):
+    """Keep the on-disk caches of the real pipeline out of the tests."""
+    monkeypatch.setattr(pf, "CACHE", tmp_path)
 
 
 def _edges(rows, ts="2016-01-01"):
@@ -174,3 +181,23 @@ def test_tuning_never_reads_test():
         r1, t1, _, p1 = pf.tune_and_test(data, "random", model)
         r2, t2, _, p2 = pf.tune_and_test(swapped, "random", model)
         assert p1 == p2 and t1 == t2 and r1["val_ap"] == r2["val_ap"] and r1["test_ap"] != r2["test_ap"]
+
+
+def test_node_stats_cache_key_depends_on_graph():
+    e = _random_edges(seed=2)
+    s = pt.build_split("train", e)
+    full, pos = pf.cached_node_stats(s), pf.cached_node_stats(s, positive_only=True)
+    assert (pos["neg_out"] == 0).all() and full["neg_out"].sum() > 0
+    pd.testing.assert_frame_equal(full, pf.cached_node_stats(s))  # read back from the cache unchanged
+    assert len(list(pf.CACHE.glob("stats_*.parquet"))) == 2
+
+
+def test_positive_only_features():
+    e = _random_edges(seed=3)
+    s = pt.build_split("train", e)
+    full = pf.FeatureBuilder(s).features(s.pairs["hard"])
+    pos = pf.FeatureBuilder(s, positive_only=True).features(s.pairs["hard"])
+    assert set(full.columns) - set(pos.columns) == set(pf.NEGATIVITY)
+    pos_graph = s.hist[s.hist.sign > 0]
+    expect = ph.PairScorer(pos_graph, s.nodes).scores(s.pairs["hard"])
+    assert np.allclose(pos["Common Neighbors"], expect["Common Neighbors"])

@@ -1,0 +1,13 @@
+q,split,vectors,shared_nodes,mean_cosine
+0.5,val,unaligned,5515,0.2268
+0.5,val,aligned,5515,0.7725
+0.5,test,unaligned,5515,0.213
+0.5,test,aligned,5515,0.7569
+1.0,val,unaligned,5515,0.2324
+1.0,val,aligned,5515,0.7747
+1.0,test,unaligned,5515,0.2278
+1.0,test,aligned,5515,0.7606
+2.0,val,unaligned,5515,0.2412
+2.0,val,aligned,5515,0.7837
+2.0,test,unaligned,5515,0.2331
+2.0,test,aligned,5515,0.7705
