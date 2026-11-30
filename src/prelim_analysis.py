@@ -4,6 +4,7 @@ Outputs: results/prelim_*.csv, results/prelim_SUMMARY.md, figures/prelim_*.pdf/.
 Run: python src/prelim_analysis.py
 """
 import json
+import random
 from pathlib import Path
 
 import igraph as ig
@@ -26,7 +27,8 @@ N_SHUFFLES = 100
 
 def savefig(name):
     for ext in ("pdf", "png"):
-        plt.savefig(FIG / f"{name}.{ext}", bbox_inches="tight", dpi=200)
+        meta = {"CreationDate": None} if ext == "pdf" else None  # reproducible PDFs
+        plt.savefig(FIG / f"{name}.{ext}", bbox_inches="tight", dpi=200, metadata=meta)
     plt.close()
 
 
@@ -117,7 +119,9 @@ def communities(edges, core):
         g, leidenalg.ModularityVertexPartition, weights="weight", seed=SEED, n_iterations=-1
     )
     parts["Leiden"] = (leiden.membership, g.modularity(leiden.membership, weights="weight"))
+    ig.set_random_number_generator(random.Random(SEED))  # Louvain was unseeded before 2026-11-30
     louv = g.community_multilevel(weights="weight")
+    ig.set_random_number_generator(random)
     parts["Louvain"] = (louv.membership, g.modularity(louv.membership, weights="weight"))
 
     # negative links among nodes that are in the positive graph

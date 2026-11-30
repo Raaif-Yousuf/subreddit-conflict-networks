@@ -1,6 +1,8 @@
-# Part 3 summary (draft, #19–#24): predicting new negative links (RQ4)
+# Part 3 summary (#19–#25): predicting new negative links (RQ4)
 
-Scripts (run from `src/`): `part3_task.py`, `part3_heuristics.py`, `part3_features.py`, `part3_node2vec.py`, `part3_gnn.py`, `part3_ablations.py`. Still to come: main table, curves and `predict.py` (#25).
+Scripts (run from `src/`): `part3_task.py`, `part3_heuristics.py`, `part3_features.py`, `part3_node2vec.py`, `part3_gnn.py`, `part3_ablations.py`, `part3_main.py` (main table and curves), `predict.py` (score new pairs).
+
+**Headline (test split, `part3_main_table.csv`, `figures/part3_curves.pdf`).** With hard negatives (pairs that link, but positively, in the window), the best models reach AUC 0.75–0.76: GraphSAGE 0.756 (95% CI 0.747–0.766), logistic regression 0.753 (0.744–0.763), gradient boosting 0.751. They beat the best heuristic chosen on val, the source's past negativity (0.700, CI 0.689–0.710), by 0.05–0.06 AUC (paired CIs between +0.045 and +0.063), and are within 0.005 AUC of each other (not tested pairwise). With random negatives the learned models and the neighborhood heuristics are near ceiling: the feature models reach 0.983–0.984, +0.011 to +0.016 over Adamic-Adar (0.970); GraphSAGE and GCN (0.968–0.969) are not distinguishable from Adamic-Adar by AUC (paired CI includes 0) and slightly better by AP (+0.000 to +0.009). The ablations show the hard-setting gain comes from sign information, not from communities.
 
 - **Task (#19)** (`part3_task.py`, `part3_task_stats.csv`): predict which directed pairs (u, v) get their **first** negative link u → v in a label window, using only the links before it.
   - Splits follow the plan: train = graph before 2016-04, labels Apr–Jun 2016; val = graph before 2016-07, labels Jul–Sep 2016; test = graph before 2016-10, labels Oct 2016–Apr 2017 (7 months).
@@ -30,6 +32,11 @@ Scripts (run from `src/`): `part3_task.py`, `part3_heuristics.py`, `part3_featur
   - node2vec never reads signs; training it on positive links only changes its test AUC by at most 0.012 (no intervals).
   - **The community features add nothing measurable.** Dropping same_community or all four community features changes test AUC by ≤ 0.002 (hard-setting intervals include 0; random-setting changes are −0.0007 to −0.0014, tiny but with intervals excluding 0). A likely reason, not tested, is that the node stats and neighborhood scores already carry what the communities add.
 
+- **Main table and curves (#25)** (`part3_main_table.csv`, `figures/part3_curves.pdf`): every method's test scores are recomputed with the configuration its own script chose on val, and checked against that script's CSV. The table adds 95% bootstrap intervals (1,000 stratified resamples of the test pairs) for AUC and AP, and paired intervals of the difference to the val-chosen best heuristic (Adamic-Adar for random negatives, source negativity for hard).
+  - node2vec concat LR is slightly above the best heuristic in both settings by AUC (random +0.003 to +0.008, hard +0.005 to +0.023), but its hard-setting AP difference includes 0 (−0.009 to +0.018). The other node2vec variants are below it.
+  - Hits@50 stays low with hard negatives for every method (≤ 0.09), so the very top of any ranking is dominated by habitual attackers' positive links.
+  - `predict.py` refits the val-best model (logistic regression) on train + val and ranks new targets for a subreddit, or scores a list of pairs, on the graph of all links before a cutoff (default: the end of the data).
+
 **Caveats.**
 - Signs come from the dataset's sentiment classifier, so "attack" means a link the classifier calls negative.
 - Random negatives are an easy, structurally different population; the hard setting is the meaningful test of predicting conflict rather than contact.
@@ -37,7 +44,8 @@ Scripts (run from `src/`): `part3_task.py`, `part3_heuristics.py`, `part3_featur
 - The test window is 7 months vs. 3 for train and val, so test pairs have more time to be labeled.
 - Count features (degrees, negative links, common neighbors) grow with the history: the test graph has 30% more links than the train graph (521,752 vs. 402,908). Models are trained on train + val and tested on a slightly larger scale; ratio features are unaffected.
 - Logistic regression's val AP changes by < 0.002 for C ≥ 0.1 in both settings, so the chosen C hardly matters.
-- Feature models and node2vec use one seed; GraphSAGE/GCN use 3 seeds for the final fit, but their architecture and epochs were chosen with seed 42 only. Bootstrap intervals cover only the feature-model ablations so far; the main table (#25) should add them for every method.
+- For GraphSAGE and GCN the table and its bootstrap intervals use the mean over 3 seeds (each resample averages the seeds' metrics); the curves show the seed-42 run (seed sd ≤ 0.002 AUC).
+- Feature models and node2vec use one seed; GraphSAGE/GCN use 3 seeds for the final fit, but their architecture and epochs were chosen with seed 42 only.
 - node2vec's walk length, number of walks, dimension and window were fixed (40, 10, 64, 5), not tuned; GNN tuning covered layer type, hidden size and epochs only.
 - "Hard" negatives are pairs that link positively in the window, so the hard setting asks whether a known interaction is hostile; it does not test ranking all possible pairs.
 

@@ -47,6 +47,7 @@ from sklearn.cluster import KMeans
 from sklearn.metrics import adjusted_rand_score
 
 from load import ROOT, aggregate, load_edges
+import plot_style  # shared figure style (#29)
 
 RES = ROOT / "results"
 FIG = ROOT / "figures"
@@ -138,12 +139,10 @@ def plot_sizes(memberships: pd.DataFrame, methods: list[str]) -> None:
         ax.loglog(np.arange(1, len(s) + 1), s, marker=".", ms=4, lw=1, label=m)
     ax.set_xlabel("community rank")
     ax.set_ylabel("size (subreddits)")
-    ax.set_title("Community sizes, core graph", fontsize=10)
+    ax.set_title("Community sizes, core graph")
     ax.legend(frameon=False, fontsize=8)
     FIG.mkdir(exist_ok=True)
-    for ext in ("pdf", "png"):
-        fig.savefig(FIG / f"part2_community_sizes.{ext}", bbox_inches="tight", dpi=200)
-    plt.close(fig)
+    plot_style.save(fig, FIG / "part2_community_sizes")
 
 
 def main() -> None:
