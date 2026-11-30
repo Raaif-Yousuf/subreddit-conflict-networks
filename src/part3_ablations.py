@@ -38,8 +38,9 @@ GRAPH_VARIANTS = {"all links, signed": (False, False), "all links, unsigned": (F
 COMMUNITY_VARIANTS = {"- same_community": ["same_community"], "- community features": COMMUNITY}
 
 
-def paired_bootstrap(y, s_ref, s_alt, rng, b: int = B) -> dict:
+def paired_bootstrap(y, s_ref, s_alt, rng, b: int | None = None) -> dict:
     """95% percentile intervals of AUC(alt) - AUC(ref) and AP(alt) - AP(ref) over stratified resamples."""
+    b = B if b is None else b  # read at call time, so B can be changed (e.g. in tests)
     y = np.asarray(y)
     pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
     d_auc, d_ap = np.empty(b), np.empty(b)

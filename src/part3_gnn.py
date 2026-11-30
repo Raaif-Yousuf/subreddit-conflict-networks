@@ -13,9 +13,9 @@ Supervision: the split's own labelled pairs (temporal supervision, not edge mask
 binary cross-entropy, separately for random and hard negatives.
 
 Protocol (same as the other Part 3 methods): train on train pairs; for each layer type (both are
-reported), choose the hidden size and the number of epochs by val AP (seed 42); refit on train + val pairs (each pair uses its own
-split's graph) for the chosen epochs; score test once. The refit and test are repeated for SEEDS,
-and we report the mean and standard deviation.
+reported), choose the hidden size and the number of epochs by val AP (seed 42); refit on
+train + val pairs (each pair uses its own split's graph) for the chosen epochs; score test once.
+The refit and test are repeated for SEEDS, and we report the mean and standard deviation.
 
 Outputs: results/part3_gnn.csv (per seed, plus mean/sd rows), results/part3_gnn_tuning.csv
 Run (from src/): python part3_gnn.py   (~25 min on CPU)

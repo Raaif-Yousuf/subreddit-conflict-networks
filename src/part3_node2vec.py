@@ -142,7 +142,8 @@ def alignment_quality(splits: dict[str, Split], q: float) -> list[dict]:
         for kind, emb in (("unaligned", raw[name]), ("aligned", aligned[name])):
             x = emb.loc[common].to_numpy()
             cos = (x * ref).sum(1) / np.maximum(np.linalg.norm(x, axis=1) * np.linalg.norm(ref, axis=1), 1e-12)
-            rows.append({"q": q, "split": name, "vectors": kind, "shared_nodes": len(common), "mean_cosine": cos.mean()})
+            rows.append({"q": q, "split": name, "vectors": kind, "shared_nodes": len(common),
+                         "mean_cosine": cos.mean()})
     return rows
 
 
@@ -152,7 +153,8 @@ def split_embeddings(splits: dict[str, Split], q: float, positive_only: bool = F
     CACHE.mkdir(parents=True, exist_ok=True)
     for name, s in splits.items():
         hist = s.hist[s.hist["sign"] > 0] if positive_only else s.hist
-        path = CACHE / f"n2v_{cache_key(hist, s.nodes)}_p{P}_q{q}_d{DIM}_l{WALK_LENGTH}_n{WALKS_PER_NODE}"                        f"_w{WINDOW}_e{EPOCHS}_s{SEED}.parquet"
+        path = CACHE / (f"n2v_{cache_key(hist, s.nodes)}_p{P}_q{q}_d{DIM}_l{WALK_LENGTH}_n{WALKS_PER_NODE}"
+                        f"_w{WINDOW}_e{EPOCHS}_s{SEED}.parquet")
         if path.exists():
             raw[name] = pd.read_parquet(path)
         else:
@@ -200,10 +202,10 @@ def _row(label, kind, method, q, C, val_ev, test_ev) -> dict:
 
 
 def main() -> None:
-    results, tuning = run(build_splits(), label="all links")
+    splits = build_splits()
+    results, tuning = run(splits, label="all links")
     pd.DataFrame(results).drop(columns="variant").round(4).to_csv(RES / "part3_node2vec.csv", index=False)
     pd.DataFrame(tuning).drop(columns="variant").round(4).to_csv(RES / "part3_node2vec_tuning.csv", index=False)
-    splits = build_splits()
     pd.DataFrame([r for q in QS for r in alignment_quality(splits, q)]).round(4).to_csv(
         RES / "part3_node2vec_alignment.csv", index=False)
 
