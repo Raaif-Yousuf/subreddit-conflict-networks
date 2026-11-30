@@ -99,3 +99,77 @@ def test_split_communities_marks_isolated():
     hist = _edges([("a", "b", 1), ("b", "c", 1), ("a", "c", 1), ("d", "a", -1)])
     c = pf.split_communities(hist, list("abcd"))
     assert c["d"] == -1 and c["a"] == c["b"] == c["c"] >= 0
+
+
+def _random_edges(n_nodes=30, n_edges=3000, seed=0):
+    """Random signed links among n_nodes subreddits, 2015-01 .. 2017-04 (about 15% negative)."""
+    rng = np.random.default_rng(seed)
+    names = np.array([f"s{i:02d}" for i in range(n_nodes)])
+    s, d = rng.integers(0, n_nodes, n_edges), rng.integers(0, n_nodes, n_edges)
+    keep = s != d
+    ts = pd.Timestamp("2015-01-01") + pd.to_timedelta(rng.integers(0, 850, n_edges), unit="D")
+    return pd.DataFrame({"src": names[s], "dst": names[d], "ts": ts,
+                         "sign": np.where(rng.random(n_edges) < 0.15, -1, 1)})[keep].reset_index(drop=True)
+
+
+def test_history_core_ignores_future_links():
+    e = _edges([("a", "b", 1, "2016-01-01")] * 20 + [("c", "a", 1, "2016-05-01")] * 30)
+    assert pt.history_core(e, "2016-04-01") == {"a", "b"}            # c's links are all after the start
+    assert pt.history_core(e, "2017-01-01") == {"a", "b", "c"}
+
+
+def test_split_invariants_and_determinism():
+    e = _random_edges()
+    for name in ("train", "test"):
+        s1, s2 = pt.build_split(name, e), pt.build_split(name, e)
+        start, end = map(pd.Timestamp, pt.SPLITS[name])
+        before = e[e.ts < start]
+        win = e[(e.ts >= start) & (e.ts < end)]
+        neg_before = set(zip(before.src[before.sign < 0], before.dst[before.sign < 0]))
+        neg_win = set(zip(win.src[win.sign < 0], win.dst[win.sign < 0]))
+        any_win = set(zip(win.src, win.dst))
+        for kind in pt.NEG_KINDS:
+            p = s1.pairs[kind]
+            pd.testing.assert_frame_equal(p, s2.pairs[kind])            # deterministic
+            assert not p.duplicated(["src", "dst"]).any() and (p.src != p.dst).all()
+            pos = set(zip(p.src[p.y == 1], p.dst[p.y == 1]))
+            neg = set(zip(p.src[p.y == 0], p.dst[p.y == 0]))
+            assert pos == neg_win - neg_before                          # all new negative pairs (core = all nodes here)
+            assert not neg & neg_before and not neg & neg_win           # no negative ever carries a negative link
+            if kind == "random":
+                assert not neg & any_win
+            else:
+                assert neg <= any_win
+        assert s1.hist.ts.max() < start
+
+
+def test_features_ignore_label_window_links():
+    """Adding or changing links in (or after) the label window must not change any feature."""
+    e = _random_edges(seed=1)
+    s = pt.build_split("train", e)
+    X1 = pf.FeatureBuilder(s).features(s.pairs["hard"])
+    start = pd.Timestamp(pt.SPLITS["train"][0])
+    late = e[e.ts >= start].assign(sign=lambda d: -d.sign)              # flip every future sign
+    e2 = pd.concat([e[e.ts < start], late, late.assign(ts=late.ts + pd.Timedelta(days=1))])
+    s2 = pt.build_split("train", e2)
+    s2.pairs = s.pairs
+    X2 = pf.FeatureBuilder(s2).features(s.pairs["hard"])
+    pd.testing.assert_frame_equal(X1, X2)
+
+
+def test_tuning_never_reads_test():
+    """Changing test features and labels changes only the test scores, never the chosen params or val scores."""
+    rng = np.random.default_rng(0)
+
+    def block(n, shift):
+        X = pd.DataFrame(rng.normal(size=(n, 3)), columns=list("abc"))
+        y = (X["a"] + shift * rng.normal(size=n) > 0).astype(int).to_numpy()
+        return X, y
+
+    data = {("train", "random"): block(300, 0.5), ("val", "random"): block(200, 0.5),
+            ("test", "random"): block(200, 0.5)}
+    r1, t1, _, p1 = pf.tune_and_test(data, "random", "Logistic Regression")
+    Xt, yt = data["test", "random"]
+    data["test", "random"] = (Xt * -1, 1 - yt)
+    r2, t2, _, p2 = pf.tune_and_test(data, "random", "Logistic Regression")
+    assert p1 == p2 and t1 == t2 and r1["val_ap"] == r2["val_ap"] and r1["test_ap"] != r2["test_ap"]

@@ -19,7 +19,8 @@ chosen model is refit on train + val rows and evaluated once on test. One model 
 Outputs
 - results/part3_feature_models.csv      chosen config, val and test ROC-AUC / AP / Hits@50
 - results/part3_feature_tuning.csv      every config's validation scores
-- results/part3_feature_importance.csv  LR standardized coefficients; GB permutation importance (test AP drop)
+- results/part3_feature_importance.csv  LR standardized coefficients; GB permutation importance (val AP drop,
+                                        model fit on train only, so test data are never reused)
 Run (from src/): python part3_features.py
 """
 import itertools
@@ -60,6 +61,7 @@ def split_communities(hist: pd.DataFrame, nodes: list[str]) -> pd.Series:
 
 def community_rates(hist: pd.DataFrame, comm: pd.Series) -> dict:
     """Smoothed negative-link rates by source community, target community and community pair."""
+    hist = hist[hist["src"] != hist["dst"]]  # self-links are dropped everywhere else too
     df = pd.DataFrame({"cs": comm[hist["src"]].to_numpy(), "cd": comm[hist["dst"]].to_numpy(),
                        "neg": (hist["sign"].to_numpy() < 0).astype(float)})
     g = df["neg"].mean()
@@ -133,7 +135,9 @@ def build_features(splits: dict[str, Split]) -> dict:
 
 
 def tune_and_test(data: dict, kind: str, mname: str, cols: list[str] | None = None):
-    """Fit on train, pick params by val AP, refit on train + val, score test. Returns (row, tuning, final)."""
+    """Fit on train, pick params by val AP, refit on train + val, score test.
+
+    Returns (row, tuning, final, params); test data are used only for the final score."""
     (Xtr, ytr), (Xva, yva), (Xte, yte) = (data[s, kind] for s in ("train", "val", "test"))
     if cols is not None:
         Xtr, Xva, Xte = Xtr[cols], Xva[cols], Xte[cols]
@@ -148,7 +152,7 @@ def tune_and_test(data: dict, kind: str, mname: str, cols: list[str] | None = No
     test_ev = evaluate(yte, score(final, Xte))
     row = {"negatives": kind, "model": mname, "params": str(params),
            **{f"val_{k}": v for k, v in val_ev.items()}, **{f"test_{k}": v for k, v in test_ev.items()}}
-    return row, tuning, final
+    return row, tuning, final, params
 
 
 def main() -> None:
@@ -156,19 +160,20 @@ def main() -> None:
     cols = list(data["train", "random"][0].columns)
     results, tuning, importance = [], [], []
     for kind in NEG_KINDS:
-        Xte, yte = data["test", kind]
+        (Xtr, ytr), (Xva, yva) = data["train", kind], data["val", kind]
         for mname in GRIDS:
-            row, tun, final = tune_and_test(data, kind, mname)
+            row, tun, final, params = tune_and_test(data, kind, mname)
             results.append(row)
             tuning += tun
             if mname == "Logistic Regression":
                 importance += [{"negatives": kind, "model": mname, "feature": c, "value": w,
                                 "kind": "standardized coefficient"} for c, w in zip(cols, final[-1].coef_.ravel())]
             else:
-                pi = permutation_importance(final, Xte, yte, scoring="average_precision", n_repeats=5,
+                train_only = make_model(mname, params).fit(Xtr, ytr)
+                pi = permutation_importance(train_only, Xva, yva, scoring="average_precision", n_repeats=5,
                                             random_state=SEED)
                 importance += [{"negatives": kind, "model": mname, "feature": c, "value": v,
-                                "kind": "test AP drop when permuted"} for c, v in zip(cols, pi.importances_mean)]
+                                "kind": "val AP drop when permuted"} for c, v in zip(cols, pi.importances_mean)]
             print(kind, mname, row["params"], {k: round(v, 3) for k, v in row.items() if k.startswith("test")},
                   flush=True)
 

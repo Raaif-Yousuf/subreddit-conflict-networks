@@ -4,13 +4,18 @@ Every Part 3 method (heuristics, feature models, node2vec, GNN) imports this mod
 them see the same splits, the same candidate pairs and the same metrics.
 
 Splits (PROJECT_PLAN.md section 2: train <= 2016-06, val 2016-07..09, test 2016-10..2017-04)
-  name   graph = core links before   label window
+  name   graph = links before        label window
   train  2016-04-01                  2016-04-01 .. 2016-06-30
   val    2016-07-01                  2016-07-01 .. 2016-09-30
   test   2016-10-01                  2016-10-01 .. 2017-04-30   (7 months; the data end 2017-04-30)
 Each split's graph contains everything before its label window, so no label is ever in a graph.
 
-Pairs (directed, src != dst, both endpoints core subreddits with a link in the graph period)
+Candidate subreddits are chosen from history only: subreddits with >= MIN_LINKS links (sent +
+received, any partner) before the split's start, the same threshold preprocess.py uses for the
+all-data core_nodes.txt. That file is NOT used here, because it counts links in the label windows.
+The graph is the links among candidates before the start.
+
+Pairs (directed, src != dst, both endpoints candidates with a link in the graph)
   positive : at least one negative link src -> dst in the label window, and none in the graph period
   "random" : sampled pairs with no link of either sign src -> dst in the label window
   "hard"   : pairs whose label-window links src -> dst are all positive
@@ -30,7 +35,7 @@ import numpy as np
 import pandas as pd
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-from load import ROOT, aggregate, load_core_nodes, load_edges
+from load import ROOT, aggregate, load_edges
 
 RES = ROOT / "results"
 SEED = 42
@@ -40,6 +45,7 @@ SPLITS = {
     "test": ("2016-10-01", "2017-05-01"),
 }
 NEG_KINDS = ("random", "hard")
+MIN_LINKS = 20  # same core threshold as preprocess.py, applied to links before each split's start
 HITS_K = 50
 
 
@@ -48,8 +54,8 @@ class Split:
     name: str
     start: str
     end: str
-    hist: pd.DataFrame                     # core link rows before `start` (the input graph)
-    nodes: list[str]                       # candidate endpoints: core nodes with a link in `hist`
+    hist: pd.DataFrame                     # link rows among history-core subreddits before `start`
+    nodes: list[str]                       # candidate endpoints: history-core subreddits with a link in `hist`
     pairs: dict[str, pd.DataFrame]         # NEG_KINDS -> DataFrame(src, dst, y), positives first
     stats: dict = field(default_factory=dict)
 
@@ -91,35 +97,47 @@ def label_pairs(hist: pd.DataFrame, fut: pd.DataFrame, nodes: list[str], rng: np
              for kind, neg in (("random", rand), ("hard", hard.reset_index(drop=True)))}
     stats = {"positives": k, "random_negatives": len(rand), "hard_negatives": len(hard),
              "hard_pool": len(hard_pool), "label_window_pairs": len(f_all),
-             "label_pairs_with_past_neg": len(f_all) - len(f)}
+             "label_pairs_with_past_neg": len(f_all) - len(f),
+             "repeat_neg_pairs": int((f_all["neg_w"] > 0).sum()) - k}
     return pairs, stats
 
 
+def history_core(edges: pd.DataFrame, start: str, min_links: int = MIN_LINKS) -> set:
+    """Subreddits with >= min_links links (sent + received, self-links ignored) before `start`."""
+    e = edges[(edges["ts"] < pd.Timestamp(start)) & (edges["src"] != edges["dst"])]
+    n = pd.concat([e["src"], e["dst"]]).value_counts()
+    return set(n.index[n >= min_links])
+
+
 def build_split(name: str, edges: pd.DataFrame | None = None, core: set | None = None) -> Split:
-    """One split, deterministic: the generator is seeded with (SEED, split index)."""
+    """One split, deterministic: the generator is seeded with (SEED, split index).
+
+    `core` overrides the history-only candidate set (used by the tests)."""
     start, end = SPLITS[name]
     if edges is None:
         edges = load_edges()
     if core is None:
-        core = set(load_core_nodes())
+        core = history_core(edges, start)
+    t0, t1 = pd.Timestamp(start), pd.Timestamp(end)
+    window = edges[(edges["ts"] >= t0) & (edges["ts"] < t1) & (edges["src"] != edges["dst"])]
     core_e = edges[edges["src"].isin(core) & edges["dst"].isin(core)]
-    hist = core_e[core_e["ts"] < pd.Timestamp(start)]
-    fut = core_e[(core_e["ts"] >= pd.Timestamp(start)) & (core_e["ts"] < pd.Timestamp(end))]
+    hist = core_e[core_e["ts"] < t0]
     nodes = sorted(set(hist["src"]) | set(hist["dst"]))
+    fut = window[window["src"].isin(core) & window["dst"].isin(core)]
     rng = np.random.default_rng([SEED, list(SPLITS).index(name)])
     pairs, stats = label_pairs(hist, fut, nodes, rng)
-    fut_neg = aggregate(fut[fut["sign"] < 0])
-    cold = ~(fut_neg["src"].isin(nodes) & fut_neg["dst"].isin(nodes))
+    win_neg = aggregate(window[window["sign"] < 0])
+    outside = ~(win_neg["src"].isin(nodes) & win_neg["dst"].isin(nodes))
     stats = {"split": name, "graph_end": start, "label_end": end, "graph_nodes": len(nodes),
              "graph_links": len(hist), "label_window_links": len(fut),
-             "neg_pairs_new_endpoint": int(cold.sum()), **stats}
+             "window_neg_pairs_all_subreddits": len(win_neg),
+             "window_neg_pairs_non_candidate": int(outside.sum()), **stats}
     return Split(name, start, end, hist, nodes, pairs, stats)
 
 
 def build_splits(names=tuple(SPLITS)) -> dict[str, Split]:
     edges = load_edges()
-    core = set(load_core_nodes())
-    return {n: build_split(n, edges, core) for n in names}
+    return {n: build_split(n, edges) for n in names}
 
 
 def hits_at_k(y, score, k: int = HITS_K) -> float:
