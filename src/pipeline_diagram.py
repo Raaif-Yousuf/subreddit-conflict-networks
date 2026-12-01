@@ -23,7 +23,7 @@ BOXES = [
     ("contract", 0.2, 2.2, 3.3, 1.55, "data", "Data contract",
      "preprocess.py; core = 7,854\nsubreddits with >= 20 links;\nedges, nodes, quarterly snapshots"),
     ("p1", 4.2, 4.4, 3.8, 1.5, "p1", "Part 1: structure, RQ2",
-     "descriptive stats, reciprocity,\nsigned triads (balance / status),\nattacker / target roles"),
+     "descriptive stats, reciprocity,\nsigned triads (structural balance),\nattacker / target roles"),
     ("p2", 4.2, 2.1, 3.8, 1.8, "p2", "Part 2: communities, RQ1 + RQ3",
      "Leiden communities (47),\npolarization vs. sign-shuffle nulls,\nhostility matrix, over time,\nburstiness"),
     ("p3", 4.2, -0.05, 3.8, 1.8, "p3", "Part 3: prediction, RQ4",

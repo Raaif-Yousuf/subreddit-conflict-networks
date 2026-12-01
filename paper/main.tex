@@ -1,0 +1,274 @@
+%% CS 4352 project paper (AAAI format).
+%% Build on Overleaf: open the AAAI Press LaTeX template (or the AAAI author kit), upload this file,
+%% references.bib and the figures/ folder (PDFs from the repo's figures/), and compile with
+%% pdfLaTeX + BibTeX. If the kit's style file has another year (e.g. aaai2026.sty), change the
+%% \usepackage{aaai25} line and \bibliographystyle{aaai25} to match.
+\def\year{2025}\relax
+\documentclass[letterpaper]{article}
+\usepackage{aaai25}            % AAAI style (non-anonymous camera-ready mode)
+\usepackage{times}
+\usepackage{helvet}
+\usepackage{courier}
+\usepackage[hyphens]{url}
+\usepackage{graphicx}
+\urlstyle{rm}
+\def\UrlFont{\rm}
+\usepackage{natbib}
+\usepackage{caption}
+\frenchspacing
+\setlength{\pdfpagewidth}{8.5in}
+\setlength{\pdfpageheight}{11in}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\graphicspath{{figures/}{../figures/}}
+\setcounter{secnumdepth}{2}
+
+\title{Who Attacks Whom? Community Structure, Conflict, and Predicting\\Negative Interactions Between Reddit Communities}
+\author{Raaif Yousuf, Raymond Liu}
+\affiliations{Vanderbilt University\\CS 4352 Social Network Analysis, Fall 2026}
+
+\nocopyright
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We study 858,488 hyperlinks between Reddit communities (2014--2017), each labeled positive or negative by a sentiment classifier, and ask four questions about the 7,854 most active subreddits. (RQ1) Negative links are 1.40 times as common between Leiden communities as within them, but almost all of this gap disappears once each attacking subreddit's own negativity is held fixed: a small set of habitual attackers produces the apparent polarization. (RQ2) Attackers and targets, selected by negative-link counts, are also far more central than other subreddits; negative links are reciprocated more than link volume predicts; and $+--$ and all-negative triangles are 1.4--3.2 times more common than in sign-shuffled networks. The excess of all-negative triangles is allowed by weak balance but forbidden by strong balance. (RQ3) The negative share is flat at 10--12\% per quarter and hostile community pairs stay hostile; only one pair drifts downward after correction for multiple tests. (RQ4) On a temporal split, logistic regression, gradient boosting and GraphSAGE tell a pair's first attack from an ordinary positive link with test ROC-AUC 0.75--0.76, about 0.05 above the best heuristic, the attacker's past negativity. For the feature models the gain comes from sign features; community features add nothing measurable in this hard setting.
+\end{abstract}
+
+\section{Introduction}
+Reddit is organized into tens of thousands of topical communities (subreddits). Most activity happens inside a subreddit, but posts often link to other subreddits, and some of those links are hostile: a post in one community points its readers at a thread in another to mock it, criticize it, or ``brigade'' it. \citet{kumar2018community} showed that such negative mobilizations are initiated by a small number of communities, that they harm the target community's engagement, and that they can be detected from post text. Their data, the SNAP Reddit Hyperlink Network, gives a signed, directed and time-stamped graph between communities, which makes it a natural test bed for the network questions of this course: community detection, centrality and roles, signed networks and structural balance, temporal networks, and link prediction with heuristics, embeddings and graph neural networks.
+
+We start from the idea that if Reddit is polarized, conflict should run \emph{between} clusters of communities that otherwise link positively to each other. We test that idea through four questions:
+\begin{itemize}
+\item \textbf{RQ1 (structure).} Do the communities we detect line up with conflict, i.e., are negative links concentrated between rather than within detected communities?
+\item \textbf{RQ2 (roles).} Who are the attackers and who are the targets, are attacks reciprocated, and do signed triads follow structural balance?
+\item \textbf{RQ3 (time).} Does conflict between communities escalate, fade or persist from quarter to quarter?
+\item \textbf{RQ4 (prediction).} Given the network up to a time $t$, can we predict which pairs of subreddits will have their first negative link in the next window, and do embedding and GNN methods beat classic heuristics?
+\end{itemize}
+
+Our main findings are:
+\begin{itemize}
+\item The apparent between-community polarization is mostly \emph{who} attacks rather than \emph{where}: it shrinks to 1.1 percentage points under a per-source null and is not significant for partitions that never saw the tested links' signs.
+\item Negativity is mainly a property of the source: the ``Politics, news \& drama'' community sends 20.3\% negative links, topical communities 3--6\%. Attackers and targets both have far higher degree and betweenness than other subreddits (attackers differ less on PageRank); negative edges cluster into all-negative triangles, which weak balance allows but strong balance forbids.
+\item Hostility between community pairs is stable over 13 quarters, and negative links are no burstier than linking overall; quarterly communities are too unstable to track individually.
+\item For predicting a pair's first attack, simple feature models and GraphSAGE perform similarly (within 0.005 AUC) and beat the best heuristic by about 0.05 AUC (paired 95\% intervals +0.04 to +0.07) in the meaningful (hard-negative) setting; node2vec does not beat the heuristic there. For the feature models the gain comes from sign features; community features add nothing measurable in the hard setting.
+\end{itemize}
+Figure~\ref{fig:pipeline} gives an overview of the pipeline. All code, results and figures are reproducible from one script (Section~\ref{sec:repro}).
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.82\textwidth]{pipeline_overview.pdf}
+\caption{Project pipeline. SNAP Reddit hyperlinks are cleaned into a data contract (core graph of 7,854 subreddits with at least 20 links). Part 1 describes structure and roles (RQ2), Part 2 finds communities and measures polarization and hostility over time (RQ1, RQ3), and Part 3 predicts a subreddit's first negative link to another (RQ4), using Part 2's community method as features.}
+\label{fig:pipeline}
+\end{figure*}
+
+\section{Related Work}
+\paragraph{Conflict between online communities.} \citet{kumar2018community} introduced the dataset we use, labeled hyperlink sentiment with a text classifier, and showed that a few communities start most negative mobilizations, that attacks reduce the target's future activity, and that defenders' engagement matters. \citet{datta2019extracting} extract inter-community conflicts on Reddit from user co-commenting and comment sentiment. Polarization work on Twitter measures division through the network structure of retweets and follows \citep{conover2011political,garimella2018quantifying}. We complement these by asking whether \emph{detected} communities of subreddits align with the signed links between them, and by separating community-level polarization from source-level negativity.
+
+\paragraph{Signed networks and balance.} Structural balance theory \citep{heider1946attitudes,cartwright1956structural} predicts that triangles with an even number of negative edges are over-represented; weak balance \citep{davis1967clustering} only forbids the triangle with exactly one negative edge (two of my friends are enemies) and allows all-negative ones. \citet{leskovec2010signed} found that status theory explains directed signed links better than balance theory, and \citet{leskovec2010predicting} predicted edge signs from local structure. \citet{tang2016survey} survey signed network mining.
+
+\paragraph{Communities.} We use modularity \citep{newman2006modularity} optimized by Louvain \citep{blondel2008fast} and Leiden \citep{traag2019louvain}, regularized spectral clustering \citep{qin2013regularized}, signed modularity \citep{gomez2009analysis}, and compare partitions with the adjusted Rand index \citep{hubert1985comparing}.
+
+\paragraph{Link prediction.} Classic heuristics score pairs by common neighbors, Jaccard, Adamic-Adar \citep{adamic2003friends} or preferential attachment; \citet{libennowell2007link} compare them on temporal splits of social networks. node2vec \citep{grover2016node2vec} learns node embeddings from biased random walks; GCN \citep{kipf2017semi} and GraphSAGE \citep{hamilton2017inductive} learn them by message passing, and SEAL \citep{zhang2018link} learns heuristics from labeled enclosing subgraphs and outperforms node-wise GNN autoencoders. Signed GNNs such as SGCN \citep{derr2018signed} extend message passing with balance theory. Our task differs from standard link prediction: we predict the first \emph{negative} link of a pair on a strict temporal split, and we contrast it with pairs that link only positively.
+
+\section{Data}
+The SNAP Reddit Hyperlink Network \citep{kumar2018community} records, for January 2014 to April 2017, every post in one subreddit that links to a post in another, with the post's timestamp and a binary sentiment label (negative if the post is hostile or critical toward the target). We merge the post-body and post-title files and remove self-links and duplicates. This leaves 858,488 links among 67,180 subreddits, 9.6\% of them negative.
+
+Most subreddits appear only a few times, so all analyses use the \emph{core graph} of the 7,854 subreddits with at least 20 links sent plus received. It keeps 79\% of all links (678,593 links over 207,739 directed pairs) and forms a single weakly connected component (Table~\ref{tab:data}). We also build quarterly snapshots. In Part~3 the core is recomputed from the links before each prediction window, because the all-period core uses future links.
+
+\begin{table}[t]
+\centering
+\small
+\begin{tabular}{@{}lrr@{}}
+\toprule
+ & Full & Core \\
+\midrule
+Subreddits & 67,180 & 7,854 \\
+Links & 858,488 & 678,593 \\
+Directed pairs & 339,643 & 207,739 \\
+Negative links & 9.58\% & 10.84\% \\
+Negative pairs & 12.12\% & 16.00\% \\
+Density & $7.5\times10^{-5}$ & $3.4\times10^{-3}$ \\
+Reciprocity & 0.177 & 0.208 \\
+Avg.\ clustering (undir.) & 0.217 & 0.403 \\
+Largest WCC / SCC & 97.7\% / 31.9\% & 100\% / 90.2\% \\
+\bottomrule
+\end{tabular}
+\caption{Network statistics. Core: subreddits with $\geq$20 links. Pairs are distinct directed subreddit pairs; a pair is negative if it has at least one negative link.}
+\label{tab:data}
+\end{table}
+
+\section{Methods}
+\subsection{Communities and polarization (RQ1)}
+We detect communities on the undirected core graph weighted by positive links, using Leiden (main), Louvain and regularized spectral clustering, and name the 12 largest Leiden communities from their most active members. Polarization is the share of negative links that fall within communities, compared with sign-shuffle nulls: a global one, and a stricter one that shuffles signs only within each source subreddit and so keeps every subreddit's own negativity. Because the partition is built from positive links, ``positive links stay inside'' is partly by construction; we therefore repeat the test on a sign-blind partition (all links), on a partition built before July 2016 and evaluated on later links, and over ten Leiden seeds. A source~$\times$~target hostility matrix reports each community pair's negative rate with $z$-scores against the per-source null (Bonferroni). We also ask whether negative edges change the communities, by running Leiden with signed modularity \citep{gomez2009analysis} as a two-layer multiplex and comparing partitions by ARI.
+
+\subsection{Roles, reciprocity and balance (RQ2)}
+We rank subreddits by negative links sent (\emph{attackers}) and received (\emph{targets}), take the top 100 of each, and compare their degree, PageRank \citep{page1999pagerank}, betweenness and negative-link ratios with the other 7,677 core subreddits using two-sided Mann-Whitney U tests \citep{mann1947test} with rank-biserial effect sizes and Bonferroni correction. Negative reciprocity is the probability that $B$ sends a negative link to $A$ given that $A$ sent one to $B$. Busy pairs are both more likely to contain a negative link and more likely to be answered, so we compare with a null that shuffles signs across all links (keeping every pair's volume and timing) and also report rates within strata of the number of $B\to A$ links. For structural balance we collapse each pair into one undirected edge whose sign is the majority sign of its links (ties negative; ties positive and ties dropped as sensitivity checks), count the four signed triangle types, and compare their shares with 100 sign-shuffled networks that keep the topology and the number of negative edges.
+
+\subsection{Conflict over time (RQ3)}
+We run Leiden on each quarterly snapshot and match its communities across quarters and to the all-data communities by Jaccard overlap. For the community pairs with the most negative links and with the most over-represented negative links, we track the quarterly negative rate with Wilson intervals \citep{wilson1927probable} and test for trends with Spearman correlation. Burstiness is the share of negative links in the top 1\% of weeks or days, compared with a sign shuffle that keeps each period's volume, overall and per attacker.
+
+\subsection{Predicting first negative links (RQ4)}
+\paragraph{Task.} Given all links before a cutoff, we rank directed pairs $(u,v)$ by how likely $u$ is to send its \emph{first} negative link to $v$ in the following window. The training, validation and test windows are April--June 2016, July--September 2016 and October 2016--April 2017. Each window's input graph contains only earlier links among subreddits with at least 20 earlier links (5,515, 6,041 and 6,522 candidate subreddits). Positives are pairs with a negative link in the window and none before (2,074 / 2,137 / 4,874); 42--49\% of attacked candidate pairs had attacked before and are excluded as repeats. We pair positives 1:1 with \emph{random} negatives (pairs that do not link in the window) or \emph{hard} negatives (pairs whose window links are all positive). The hard setting asks whether a known interaction will be hostile, which is the meaningful test of predicting conflict rather than contact. Metrics are ROC-AUC, average precision (AP) and Hits@50.
+
+\paragraph{Methods.} Heuristics are common neighbors, Jaccard, Adamic-Adar and preferential attachment on the undirected graph of earlier links, plus directed conflict-history scores: retaliation ($v$ attacked $u$ before), a prior positive link $u\to v$, the source's past negative links, and attacker~$\times$~target activity. The \emph{feature models} are logistic regression and gradient boosting on 31 pair features: these scores; per-node activity, negativity and centrality of $u$ and $v$; and four community features from Leiden run on each input graph's positive links (same community, and three smoothed negativity rates of the source and target communities and of the community pair). node2vec \citep{grover2016node2vec} (64 dimensions, $p=1$, $q$ tuned) is trained on each input graph; validation and test embeddings are rotated onto the training embedding by orthogonal Procrustes \citep{schonemann1966generalized}, and pairs are scored by raw cosine similarity or by logistic regression on Hadamard or [Hadamard, $u$, $v$] (``concat'') features. The GNNs (GraphSAGE and GCN in PyTorch Geometric \citep{fey2019fast}) have two layers over the undirected input graph with z-scored node statistics as input features (not the SNAP text embeddings, which are not time-sliced) and an MLP decoder on $[h_u, h_v, h_u \odot h_v]$, trained with binary cross-entropy; we report the mean over 3 seeds. All models are tuned on validation AP, refit on train + validation, and evaluated once on test.
+
+\paragraph{Uncertainty and ablations.} Pairs that share a habitual attacker are not independent, so 95\% intervals come from 1,000 cluster-bootstrap resamples of the test pairs' \emph{source subreddits}, shared across methods so that differences to the best heuristic (chosen on validation) are paired. Ablations re-tune each model after removing the sign-based features, additionally removing negative links from the input graph, or removing the community features.
+
+\section{Results}
+\subsection{RQ1: Communities and polarization}
+Leiden on the positive core graph finds 47 communities (modularity 0.498); the 12 largest hold 78\% of subreddits and are interpretable: Default \& meta subs, Politics, news \& drama, Gaming, Tech \& programming, Movies, TV \& books, and so on. Louvain finds a similar partition (43 communities, modularity 0.490, ARI 0.59 to Leiden), spectral clustering a weaker one (0.396, ARI 0.31). Other Leiden seeds reach the same modularity but agree with seed 42 only at ARI 0.61--0.81: the large blocks are stable, the borders are not. Community sizes are heavy-tailed for both modularity methods, while spectral clustering spreads subreddits more evenly (Figure~\ref{fig:sizes}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{part2_community_sizes.pdf}
+\caption{Community size against rank (log-log) for Leiden, Louvain and spectral clustering on the positive-link core graph. Leiden (used throughout) finds 47 communities (modularity 0.498); the 12 largest hold 78\% of subreddits.}
+\label{fig:sizes}
+\end{figure}
+
+Negative links are more common between communities (13.1\%) than within them (9.4\%), and 53\% of negative links stay inside communities vs.\ 62\% of positive links ($z=-50$ against a global sign shuffle). This looks like polarization, but \textbf{most of it is who attacks, not where}. A few attackers (subredditdrama, drama, bestof, \dots) send most negative links and mostly link outward. Shuffling signs only within each source subreddit shrinks the gap to 53.1\% vs.\ 54.2\% ($z=-7.3$; $-5.1$ to $-8.5$ across seeds), and the effect is not significant for partitions that never saw the tested links' signs (sign-blind partition $z=-1.3$, $p=0.25$; partition built before July 2016 and tested on later links $z=-1.4$, $p=0.16$). The choice of null matters in both directions: counted over directed pairs instead of links, the global null even reverses the sign ($z=+13.6$), because busy pairs are both more often negative and mostly internal, and a null that matches pair volume restores the direction ($z=-27$). A polarization statistic is only as meaningful as the null it is compared against.
+
+The hostility matrix (Figure~\ref{fig:hostility}) tells the same story. Negativity is mainly a property of the source row: Politics, news \& drama (C1) sends 20.3\% negative links, topical communities 3--6\%. Only 20 of 144 cells differ from the per-source null after Bonferroni correction. Among those, the most over-targeted all point into C1: from Cryptocurrency (2.6 times the source's own rate), Tech (2.1$\times$) and Gaming (1.9$\times$). The Cryptocurrency cell is inflated by one likely bot-like subreddit (75 of its 97 negative links since late 2016), but even without it the cell is 1.8 times the source's rate (9.3\% vs.\ 5.2\%).
+
+Negative edges barely change the communities at their natural weight. Positive-only, sign-blind and signed-modularity partitions agree at ARI 0.58--0.66, modestly below each method's agreement with itself across seeds (0.67--0.72; the ranges overlap), and signed modularity moves few negative links out (50.9\% vs.\ 53.1\% within). Only weighting the negative layer as heavily as the positive one changes the partition (ARI 0.24), pushing 77\% of negative links between communities at the cost of a third of the positive modularity.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{part2_hostility.pdf}
+\caption{Negative links between the 12 largest Leiden communities. Left: percentage of links from the row (source) community to the column (target) community that are negative. Right: each cell's rate relative to its source row's overall rate (log$_2$; red = more negative than the source usually is). Gray cells have fewer than 100 links or no negative link. Negativity is mainly a property of the source; among cells that differ significantly from the source's own rate, the most over-targeted all point into C1.}
+\label{fig:hostility}
+\end{figure*}
+
+\subsection{RQ2: Attackers, targets, reciprocity and balance}
+The top-100 attackers (e.g., subredditdrama, bestof, drama) and top-100 targets (e.g., askreddit, worldnews, news) have much higher degree and betweenness than the other 7,677 core subreddits (Figure~\ref{fig:roles}): median target in-degree 406.5 vs.\ 8, median attacker out-degree 283.5 vs.\ 11, and all 12 Mann-Whitney tests are significant (Bonferroni $p<10^{-3}$). Because both groups are selected by negative-link counts, which grow with activity, their higher degree is largely expected; betweenness and PageRank are the more informative comparisons. Attackers differ less on PageRank (rank-biserial 0.25). Twenty-three subreddits are in both lists. Attackers send a much higher share of negative links (median 20\% vs.\ 1.6\%; partly by construction, since they are selected by negative links), and targets also receive a higher share (16\% vs.\ 2.9\%), which, although selection inflates it, suggests targets are not attacked only because they are big.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{part1_roles.pdf}
+\caption{Top-100 attackers and top-100 targets vs.\ the other 7,677 core subreddits on degree, PageRank, betweenness and the share of negative links sent and received (box plots without outliers; log axes drop zeros).}
+\label{fig:roles}
+\end{figure*}
+
+Negative links are reciprocated more than volume predicts. 8.1\% of attacked pairs $A\to B$ have a negative link back, vs.\ 3.0\% of positive-only pairs. Much of this raw gap is link volume (the sign-shuffled null already gives a lift of 1.99 vs.\ 2.14 observed), but comparing pairs with the same number of reverse links removes the volume effect and the effect stays: with one reverse link, attacked pairs get a negative reply 2.2 times as often (11.6\% vs.\ 5.2\%; null $\approx 1.0$). The ratio shrinks for busier pairs (1.9 times with 6--20 reverse links, 1.3 times with 21 or more). Most attacked pairs (76\%) have no reverse link at all, and time-ordered retaliation is rare (3.5\% within a year) and only modestly above what volume alone gives (1.15--1.25 times the null).
+
+Signed triangles (2.32 million on the core graph) are more consistent with weak than with strong balance (Figure~\ref{fig:triads}). Whether the overall balanced share beats the null depends on how tied pairs are signed (77.3\% vs.\ 77.4\% with ties negative; 84.0\% vs.\ 82.2\% with ties dropped). What is robust under every rule is that $+--$ triangles (``the enemy of my enemy'') are 1.4--1.7 times and $---$ triangles 2.4--3.2 times as common as in the null, while $++-$ is at or below it: negative edges cluster together, which strong balance forbids for $---$. All-negative triangles concentrate on negative hubs (38\% contain one of the 10 subreddits with the most negative edges, vs.\ 24\% of all triangles). Because the null shuffles signs on a fixed topology without keeping which subreddits carry negative edges, part of this excess may reflect a few habitual attackers rather than balance dynamics.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{part1_triads.pdf}
+\caption{Signed triangles in the undirected core graph. Left: share of each triangle type, observed (red) vs.\ 100 sign-shuffled networks (gray, $\pm$1 sd), with tied pairs signed negative. Right: observed / null ratio under three tie rules (circles: ties negative, squares: ties positive, triangles: ties dropped; blue: balanced types, red: unbalanced). Triangles with two or three negative edges are 1.4--3.2 times more common than chance under every rule.}
+\label{fig:triads}
+\end{figure}
+
+\subsection{RQ3: Conflict over time}
+Conflict does not escalate. The negative share is flat at 10.3--11.6\% per quarter over the 13 full quarters (2014Q1--2017Q1). Quarterly Leiden partitions (59--100 communities) match poorly from quarter to quarter (size-weighted Jaccard 0.26--0.36, ARI to the all-data partition 0.25--0.37), so hostility is tracked on the fixed all-data communities (Figure~\ref{fig:time}). The four C1-sourced pairs with the most negative links (C1 to Default, Gaming, Advice and Religion communities) stay 1.5--2.9 times the quarter's baseline in every quarter. Only C1$\to$Religion, philosophy \& history ($\rho=-0.83$, $p<0.001$) and C1$\to$Default ($\rho=-0.59$, $p=0.035$, unadjusted; only C1$\to$Religion survives Bonferroni over the 9 tested pairs) drift downward; no other tracked pair has a trend. The over-targeted pairs of RQ1 also persist: they stay above their source's own quarterly rate in most quarters (median 1.7--2.5 times), although in absolute terms Gaming$\to$C1 and Tech$\to$C1 sit near or below the 11\% baseline. The between/within ratio stays 1.29--1.48 in every quarter. Under the per-source null $z\le 0$ in all 14 quarters but small (0.0 to $-4.3$; $p<0.05$ in 5 of 14 with 50 shuffles), so the RQ1 conclusion holds quarter by quarter. The one sharp change, Cryptocurrency$\to$C1 rising from at most 13\% to 33\% and then 50\% in 2016Q4--2017Q1, is one sender's burst. Negative links are also no burstier than linking overall (Figure~\ref{fig:burst}): the top 1\% of weeks (2 of 173) hold 1.6\% of negative links, the same as with signs shuffled ($z=0.2$; by day, 1.9\% vs.\ 1.8\%, $z=3.6$, detectable but tiny), and the most negative weeks are mostly high-volume weeks. Individual attackers are somewhat bursty (for the 207 subreddits with at least 50 negative links, a median 22\% of their negatives fall in their own top 1\% of days vs.\ 20\% under the null; 130 of 207 are above their null).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{part2_burstiness.pdf}
+\caption{Weekly negative links (red) and positive links divided by 10 (blue) in the core graph; black dots mark the top 1\% of weeks by negative links. Negative links are no burstier than linking overall (top-1\% weeks hold 1.6\% of negative links, the same as with signs shuffled).}
+\label{fig:burst}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{part2_hostility_time.pdf}
+\caption{Negative-link rate between labeled communities per quarter (bands: 95\% Wilson intervals; dashed: all core links; 2017Q2 is April only). Left: pairs with the most negative links, fixed all-data communities. Middle: most over-targeted pairs relative to the source's own rate (dotted), fixed communities. Right: most negative pairs with each quarter's own partition matched to the labels (noisy).}
+\label{fig:time}
+\end{figure*}
+
+\subsection{RQ4: Predicting first negative links}
+Table~\ref{tab:main} and Figure~\ref{fig:curves} summarize the test results; Table~\ref{tab:heur} lists every heuristic and the node2vec variants not in the main table.
+
+\paragraph{Random negatives are easy.} Random pairs are mostly small, distant subreddits (54\% of random-negative pairs have no common neighbor, vs.\ 0.5\% of positive pairs), so the best neighborhood heuristics already reach AUC 0.97 (Adamic-Adar 0.970, common neighbors 0.966). The feature models add 0.010--0.017 (paired intervals), node2vec concat a little less (+0.002 to +0.008), and GraphSAGE and GCN (0.968--0.969) are not distinguishable from Adamic-Adar. This is consistent with SEAL's finding that node-wise GNN encoders are outperformed by models that see the pair's enclosing subgraph \citep{zhang2018link}; we did not test it directly. In this setting the most important features of the gradient boosting model are Adamic-Adar and the prior positive link, i.e., whether the two subreddits are already connected.
+
+\paragraph{Hard negatives are the real test.} Telling a first attack from an ordinary positive link is much harder. Neighborhood heuristics are near chance (0.52--0.59), and retaliation is at chance (0.503): only 4.4\% of new attacks answer an earlier attack. The best heuristic chosen on validation is the source's past negativity (AUC 0.700), which echoes RQ1 and RQ2: negativity is a property of the attacker. Logistic regression (0.753), gradient boosting (0.751) and GraphSAGE (0.756) beat it by 0.05--0.06 AUC (paired 95\% intervals between +0.041 and +0.069) and are within 0.005 of each other. GCN is lower (0.730), and node2vec concat (0.713) is not distinguishable from the heuristic. Hits@50 stays at or below 0.09 for every method: the very top of each ranking is dominated by habitual attackers' positive links. Permutation importance confirms the picture: permuting the source's negative-link ratio costs gradient boosting 0.14 validation AP, and no other feature costs more than 0.02.
+
+\paragraph{Embeddings.} The planned node2vec pipeline (Hadamard features and logistic regression) is weak: 0.815 with random and 0.666 with hard negatives. The weakness is not an alignment artifact: after Procrustes rotation, validation and test vectors have mean cosine 0.76--0.78 with their training counterparts, against 0.21--0.24 before rotation. Adding the two node vectors themselves (concat, which also encodes direction) helps a lot (0.975 / 0.713), but still trails the feature models. Raw cosine similarity is informative in an unexpected direction: in the hard setting it reaches only 0.467, i.e., attacked pairs are \emph{less} similar than pairs that link positively. This suggests subreddits tend to attack communities outside their own neighborhood of the link graph.
+
+\paragraph{Ablations.} Signs are what matter. Removing the sign-based features costs logistic regression 0.10 hard-setting AUC (0.753 $\to$ 0.651; interval $-0.13$ to $-0.08$), gradient boosting 0.05 and GraphSAGE 0.03; also removing negative links from the input graph adds at most another 0.01. GraphSAGE keeps the most signal without signs (0.724 vs.\ 0.700 for the heuristic; no interval), so it appears to extract more from structure alone. node2vec never reads signs, and training it on positive links only changes its test AUC by at most 0.012. Community features add nothing measurable: dropping all four changes test AUC by at most 0.002 (hard-setting intervals include 0; in the random setting the change is below 0.002 but its interval excludes 0), plausibly because node statistics and neighborhood scores already carry the same information.
+
+\begin{table}[t]
+\centering
+\footnotesize
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Method & AUC [95\% CI] & AP & Hits@50 \\
+\midrule
+\multicolumn{4}{l}{\emph{Hard negatives (pairs that link only positively)}} \\
+Adamic-Adar & 0.579 [0.560, 0.597] & 0.557 & 0.009 \\
+Source negativity$^\dagger$ & 0.700 [0.672, 0.725] & 0.686 & 0.022 \\
+Logistic regression & 0.753 [0.726, 0.774] & 0.748 & \textbf{0.088} \\
+Gradient boosting & 0.751 [0.726, 0.773] & 0.743 & \textbf{0.088} \\
+node2vec concat LR & 0.713 [0.690, 0.736] & 0.690 & 0.038 \\
+GraphSAGE & \textbf{0.756} [0.730, 0.777] & \textbf{0.749} & 0.084 \\
+GCN & 0.730 [0.707, 0.751] & 0.717 & 0.072 \\
+\midrule
+\multicolumn{4}{l}{\emph{Random negatives (pairs that do not link)}} \\
+Adamic-Adar$^\dagger$ & 0.970 [0.966, 0.973] & 0.966 & 0.581 \\
+Source negativity & 0.870 [0.845, 0.889] & 0.877 & 0.319 \\
+Logistic regression & 0.983 [0.980, 0.985] & \textbf{0.984} & \textbf{0.758} \\
+Gradient boosting & \textbf{0.984} [0.981, 0.986] & \textbf{0.984} & 0.754 \\
+node2vec concat LR & 0.975 [0.971, 0.978] & 0.975 & 0.639 \\
+GraphSAGE & 0.968 [0.963, 0.972] & 0.970 & 0.648 \\
+GCN & 0.969 [0.965, 0.973] & 0.970 & 0.647 \\
+\bottomrule
+\end{tabular}
+\caption{Test results for predicting first negative links (selected methods; all other methods in Table~\ref{tab:heur} and the repository). AUC with 95\% source-clustered bootstrap intervals. $\dagger$: best heuristic, chosen on validation AP. GNNs: mean over 3 seeds.}
+\label{tab:main}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{part3_curves.pdf}
+\caption{ROC (top) and precision-recall (bottom) curves on the test window (Oct 2016--Apr 2017), hard negatives (left) and random negatives (right), for the best validation heuristic, both feature models, node2vec concat LR and GraphSAGE (curve: seed 42; legend values: 3-seed means). Dashed: chance.}
+\label{fig:curves}
+\end{figure}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+ & \multicolumn{2}{c}{Random negatives} & \multicolumn{2}{c}{Hard negatives} \\
+Method & AUC & AP & AUC & AP \\
+\midrule
+Common neighbors & 0.966 & 0.959 & 0.588 & 0.563 \\
+Jaccard & 0.877 & 0.871 & 0.520 & 0.504 \\
+Adamic-Adar & 0.970 & 0.966 & 0.579 & 0.557 \\
+Preferential attachment & 0.947 & 0.946 & 0.593 & 0.558 \\
+Retaliation & 0.522 & 0.521 & 0.503 & 0.502 \\
+Prior positive link & 0.716 & 0.716 & 0.493 & 0.493 \\
+Source negativity & 0.870 & 0.877 & 0.700 & 0.686 \\
+Attacker $\times$ target & 0.905 & 0.918 & 0.679 & 0.668 \\
+\midrule
+node2vec cosine & 0.782 & 0.787 & 0.467 & 0.459 \\
+node2vec Hadamard LR & 0.815 & 0.786 & 0.666 & 0.642 \\
+\bottomrule
+\end{tabular}
+\caption{Test AUC and AP of every heuristic and of the node2vec variants not shown in Table~\ref{tab:main}. Neighborhood scores separate random negatives but are near chance on hard negatives, where only the attacker's history helps.}
+\label{tab:heur}
+\end{table}
+
+\section{Discussion and Limitations}
+Across all four questions one pattern repeats: \textbf{conflict between subreddits in this 2014--2017 network is concentrated in a small set of habitual attackers rather than aligned with community boundaries}. The apparent between-community polarization of RQ1 mostly disappears when each attacker's own negativity is held fixed; the hostility matrix varies by row (source) much more than by column; hostile community pairs stay hostile for three years; and the strongest single predictor of a new attack is how negative the attacker already is. This agrees with \citet{kumar2018community}, who found that a few communities start most negative mobilizations, and it suggests that inter-community conflict is concentrated in a few source communities rather than spread along bloc boundaries. The balance results add that negative edges cluster (all-negative triangles are over-represented), a pattern that weak balance allows and strong balance forbids: groups of mutually hostile subreddits exist, but they do not split the graph into two camps.
+
+For prediction, the lesson is that the hard setting, not the random one, measures the ability to predict conflict. With random negatives every reasonable method is near ceiling because it only has to detect whether two subreddits interact at all. With hard negatives, learned models gain a real but modest margin over the best heuristic, and a GNN with simple node features matches but does not beat a feature model. node2vec alone does not reach the feature models, and community features add nothing to them.
+
+Two methodological points likely apply beyond this dataset. First, a within-versus-between comparison of negative links is easy to over-read. The same data give $z=-50$, $z=+13.6$ or $z=-1.3$ depending on whether signs are shuffled globally, counted over pairs, or tested on a partition that never saw them; a null that keeps each source's own negativity is the minimum needed before calling a network polarized. Second, link-prediction results depend heavily on how negatives are drawn. Random negatives reward any method that detects contact, which inflates AUCs to 0.97--0.98 and makes every method look similar; asking whether a known interaction is hostile separates methods and shows how much of the signal is the attacker's identity.
+
+Several extensions follow directly. A signed GNN \citep{derr2018signed} would let message passing use balance and sign information instead of reading signs only through hand-built features; this is the most natural next step given that signs carry most of the signal. Status theory, which \citet{leskovec2010signed} found a better account of directed signed links than balance, could be tested on the directed triads, which we collapsed to undirected ones. Finally, the post text features in the dataset \citep{kumar2018community} could separate genuine hostility from criticism and help with the classifier-label limitation below.
+
+\paragraph{Limitations.} Link signs come from the dataset's sentiment classifier, so ``attack'' means a link the classifier calls negative. Communities are built from positive links, so ``positive links stay inside'' is partly by construction; we address this with sign-blind and out-of-sample partitions. Leiden borders vary by seed, and quarterly communities are too unstable to track, so RQ3 cannot show communities forming or splitting. Several hostility cells can be driven by a single subreddit. The triad null keeps topology but not which subreddits carry negative edges, so the excess of $+--$ and $---$ triangles may partly reflect habitual attackers rather than balance. In RQ4, the test window is longer than the training and validation windows (7 vs.\ 3 months), count features grow with the history (the test input graph has 30\% more links than the training graph), the bootstrap clusters on source but not target subreddits, and the hard setting does not test ranking all possible pairs. Positives exclude the 24--28\% of each window's attacked pairs that involve a subreddit below the 20-link threshold. The feature models and node2vec use one seed, and the GNN architectures were tuned on one seed. With 1:1 sampling, AP and Hits@50 do not reflect how rare attacks really are.
+
+\section{Conclusion}
+We studied conflict between 7,854 Reddit communities in a signed, directed, temporal hyperlink network. Detected communities are real but explain little of where conflict happens: once each attacker's own negativity is accounted for, negative links are barely more common between communities than within. Attackers and targets are both central, negative links are reciprocated more often than volume predicts, negative edges cluster into all-negative triangles, and hostile community pairs stay hostile over time. A pair's first attack can be told apart from a positive link in the same window with AUC about 0.75, about 0.05 above the attacker's past negativity. For the feature models the gain comes from sign information and community features add nothing; GraphSAGE keeps AUC 0.724 without sign features.
+
+\section{Reproducibility}
+\label{sec:repro}
+All code is in the project repository (\url{https://github.com/Raaif-Yousuf/subreddit-conflict-networks}). \texttt{run\_all.sh} downloads the data, runs the 20 analysis steps and the 95 unit tests; every step is seeded, and a rerun reproduces the committed results and figures. \texttt{src/predict.py} scores new subreddit pairs with the trained model.
+
+\bibliographystyle{aaai25}
+\bibliography{references}
+
+\end{document}
