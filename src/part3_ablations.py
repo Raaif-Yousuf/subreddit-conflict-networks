@@ -55,6 +55,7 @@ def paired_bootstrap(y, s_ref, s_alt, rng, b: int | None = None, groups=None) ->
         if groups is None:
             idx = np.concatenate([rng.choice(pos, len(pos)), rng.choice(neg, len(neg))])
         else:  # redraw the (practically impossible) resample that holds one class only
+            assert 0 < y.sum() < len(y), "need both classes"
             while True:
                 idx = np.concatenate([members[g] for g in rng.integers(len(members), size=len(members))])
                 if 0 < y[idx].sum() < len(idx):

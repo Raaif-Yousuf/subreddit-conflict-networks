@@ -214,3 +214,22 @@ def test_source_concentration_top_sender_and_empty_cell():
     assert d.iloc[0]["sender"] == "a" and d.iloc[0]["sender_negative_since"] == 3 and d.iloc[0]["n_negative_since"] == 4
     assert d.iloc[0]["cell_rate_without_top"] == pytest.approx(2 / 3)  # b: 2 of 3 links negative
     assert p2t.source_concentration(e, fixed, 1, 0, "2016Q4").empty
+
+
+def test_ablation_bootstrap_redraws_single_class_resamples():
+    import part3_ablations as pa
+    y = np.array([1] * 5 + [0] * 5)
+    s = np.arange(10, dtype=float)
+    out = pa.paired_bootstrap(y, s, -s, np.random.default_rng(0), b=20, groups=np.repeat([0, 1], 5))
+    assert out["d_auc_lo"] == out["d_auc_hi"] == 1.0  # AUC 0 -> 1 on every valid resample
+    with pytest.raises(AssertionError):
+        pa.paired_bootstrap(np.ones(10), s, s, np.random.default_rng(0), b=5, groups=np.repeat([0, 1], 5))
+
+
+def test_main_table_requires_src_for_cluster_bootstrap():
+    class NoSrc:
+        pairs = {k: pd.DataFrame({"y": [1, 0]}) for k in pt.NEG_KINDS}
+    rows = pd.DataFrame([{"negatives": k, "family": "heuristic", "method": "h", "config": "", "val_roc_auc": .5,
+                          "val_ap": .5, "n_seeds": 1} for k in pt.NEG_KINDS])
+    with pytest.raises(AssertionError, match="src column"):
+        pm.main_table({"test": NoSrc()}, {(k, "h"): np.array([.9, .1]) for k in pt.NEG_KINDS}, rows)
