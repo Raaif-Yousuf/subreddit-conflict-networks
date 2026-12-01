@@ -5,7 +5,9 @@ regression in both settings), refit on the train + val pairs exactly as in part3
 It then scores pairs on the graph of all links before --cutoff (default: the end of the data, so
 the scores are about the next few months after April 2017). Candidates must have >= 20 links before
 the cutoff (part3_task.history_core); pairs that already had a negative link are not "new" and are
-skipped.
+skipped. Count features (degrees, common neighbors) grow with the history: the default graph has about
+30% more links than the test graph (678,593 vs. 521,752), so count features run past their training range
+(ratio features do not).
 
   --negatives random  "will u attack v at all?" (ranks every possible target; default)
   --negatives hard    "u will link to v: will that link be hostile?" (use for pairs that interact)

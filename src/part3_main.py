@@ -126,8 +126,11 @@ def bootstrap(y, scores: dict, ref_key, rng, b: int | None = None, groups=None) 
     for i in range(b):  # the same resample for every method, so differences are paired
         if groups is None:
             idx = np.concatenate([rng.choice(pos, len(pos)), rng.choice(neg, len(neg))])
-        else:
-            idx = np.concatenate([members[g] for g in rng.integers(len(members), size=len(members))])
+        else:  # redraw the (practically impossible) resample that holds one class only
+            while True:
+                idx = np.concatenate([members[g] for g in rng.integers(len(members), size=len(members))])
+                if 0 < y[idx].sum() < len(idx):
+                    break
         for k in keys:
             runs = _runs(scores[k])
             auc[k][i] = np.mean([roc_auc_score(y[idx], r[idx]) for r in runs])
@@ -152,8 +155,8 @@ def main_table(splits, scores: dict, rows: pd.DataFrame) -> pd.DataFrame:
         sub = rows[rows.negatives == kind]
         heur = sub[sub.family == "heuristic"]
         best_heur = heur.loc[heur.val_ap.idxmax(), "method"]  # chosen on val, not test
-        groups = test_pairs["src"].to_numpy() if "src" in test_pairs else None
-        ci = bootstrap(y, {m: scores[kind, m] for m in sub.method}, best_heur, rng, groups=groups)
+        assert "src" in test_pairs, "test pairs need a src column for the cluster bootstrap"
+        ci = bootstrap(y, {m: scores[kind, m] for m in sub.method}, best_heur, rng, groups=test_pairs["src"].to_numpy())
         for r in sub.to_dict("records"):
             evs = [evaluate(y, x) for x in _runs(scores[kind, r["method"]])]
             ev = {k: np.mean([e[k] for e in evs]) for k in evs[0]}

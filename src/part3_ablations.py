@@ -54,8 +54,11 @@ def paired_bootstrap(y, s_ref, s_alt, rng, b: int | None = None, groups=None) ->
     for i in range(b):
         if groups is None:
             idx = np.concatenate([rng.choice(pos, len(pos)), rng.choice(neg, len(neg))])
-        else:
-            idx = np.concatenate([members[g] for g in rng.integers(len(members), size=len(members))])
+        else:  # redraw the (practically impossible) resample that holds one class only
+            while True:
+                idx = np.concatenate([members[g] for g in rng.integers(len(members), size=len(members))])
+                if 0 < y[idx].sum() < len(idx):
+                    break
         yy = y[idx]
         d_auc[i] = roc_auc_score(yy, s_alt[idx]) - roc_auc_score(yy, s_ref[idx])
         d_ap[i] = average_precision_score(yy, s_alt[idx]) - average_precision_score(yy, s_ref[idx])

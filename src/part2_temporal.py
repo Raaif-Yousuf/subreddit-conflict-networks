@@ -281,6 +281,8 @@ def source_concentration(edges: pd.DataFrame, fixed: pd.Series, src_comm: int, d
     recent = cell[(cell["sign"] < 0) & (cell["ts"].dt.to_period("Q").astype(str) >= since)]
     top = recent["src"].value_counts().head(k)
     own = edges[sc == src_comm]
+    if top.empty:
+        return pd.DataFrame()
     drop = top.index[0]
     return pd.DataFrame([{"src_comm": src_comm, "dst_comm": dst_comm, "since": since,
                           "n_negative_since": len(recent), "sender": name, "sender_negative_since": int(n),

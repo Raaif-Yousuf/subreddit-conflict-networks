@@ -95,7 +95,7 @@ def test_bootstrap_averages_seed_lists():
 
 class _FakeSplit:
     def __init__(self, ys):
-        self.pairs = {k: pd.DataFrame({"y": y}) for k, y in ys.items()}
+        self.pairs = {k: pd.DataFrame({"y": y, "src": np.arange(len(y)) % 30}) for k, y in ys.items()}
 
 
 def test_main_table_picks_best_heuristic_on_val_and_averages_seeds():
@@ -181,3 +181,36 @@ def test_heuristic_diagnostics_shares():
     assert d[["share_no_common_neighbor", "share_retaliation"]].apply(lambda c: c.between(0, 1)).all().all()
     pos = d[d.pairs == "positives"]
     assert (pos.n.to_numpy() == pos.n.iloc[0]).all()  # both negative kinds share the same positives
+
+
+def test_ablation_paired_bootstrap_grouped_and_identical():
+    import part3_ablations as pa
+    rng = np.random.default_rng(2)
+    groups = np.repeat(np.arange(30), 6)
+    y = np.tile([1, 1, 1, 0, 0, 0], 30)
+    s = rng.random(180) + 0.5 * y
+    same = pa.paired_bootstrap(y, s, s, np.random.default_rng(0), b=50, groups=groups)
+    assert same["d_auc_lo"] == same["d_auc_hi"] == 0
+    better = pa.paired_bootstrap(y, s, s + y, np.random.default_rng(0), b=50, groups=groups)
+    assert better["d_auc_lo"] > 0
+
+
+def test_bootstrap_redraws_single_class_resamples():
+    # two groups, one all-positive, one all-negative: half the cluster resamples hold one class only
+    y = np.array([1] * 5 + [0] * 5)
+    s = np.arange(10, dtype=float)
+    out = pm.bootstrap(y, {"ref": s, "m": -s}, "ref", np.random.default_rng(0), b=20, groups=np.repeat([0, 1], 5))
+    # without the redraw roc_auc_score raises on a one-class resample; with it every resample is valid
+    assert out["ref"]["auc_lo"] == out["ref"]["auc_hi"] == 0.0 and out["m"]["auc_lo"] == out["m"]["auc_hi"] == 1.0
+
+
+def test_source_concentration_top_sender_and_empty_cell():
+    import part2_temporal as p2t
+    ts = pd.to_datetime(["2016-11-01"] * 6 + ["2015-01-01"] * 2)
+    e = pd.DataFrame({"src": ["a", "a", "a", "b", "b", "a", "b", "a"], "dst": ["x"] * 8,
+                      "sign": [-1, -1, -1, -1, 1, 1, -1, 1], "ts": ts})
+    fixed = pd.Series({"a": 0, "b": 0, "x": 1})
+    d = p2t.source_concentration(e, fixed, 0, 1, "2016Q4")
+    assert d.iloc[0]["sender"] == "a" and d.iloc[0]["sender_negative_since"] == 3 and d.iloc[0]["n_negative_since"] == 4
+    assert d.iloc[0]["cell_rate_without_top"] == pytest.approx(2 / 3)  # b: 2 of 3 links negative
+    assert p2t.source_concentration(e, fixed, 1, 0, "2016Q4").empty
