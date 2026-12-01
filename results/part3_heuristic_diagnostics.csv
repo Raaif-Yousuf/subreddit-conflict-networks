@@ -1,0 +1,5 @@
+negatives,pairs,n,share_no_common_neighbor,share_retaliation
+random,positives,4874,0.0047,0.0439
+random,random negatives,4874,0.5396,0.0004
+hard,positives,4874,0.0047,0.0439
+hard,hard negatives,4874,0.0129,0.0371

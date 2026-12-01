@@ -10,6 +10,7 @@ Python 3.12. A CPU is enough (no GPU needed for the GNNs).
 uv venv --python 3.12 .venv
 uv pip install -r requirements.txt      # pinned versions; exact reruns depend on them
 ```
+Without `uv`: `python3.12 -m venv .venv`, then `.venv/Scripts/pip install -r requirements.txt` (Windows) or `.venv/bin/pip install -r requirements.txt`.
 `requirements.txt` covers every step: pandas/numpy/scipy, networkx, python-igraph + leidenalg (communities), scikit-learn (feature models), gensim (node2vec skip-gram), torch + torch_geometric (GraphSAGE / GCN), matplotlib, pytest.
 
 ## Data
@@ -39,9 +40,9 @@ Every step is seeded (42) and deterministic, so a rerun reproduces the committed
 | 9. Part 2 community labels (#14), after 8 | `python part2_labels.py` | `results/part2_community_labels.json` |
 | 10. Part 2 polarization, RQ1 (#15), after 8, 9 | `python part2_polarization.py` (~5 min) | `results/part2_polarization.csv`, `part2_polarization_seeds.csv`, `part2_hostility_matrix.csv`, `part2_hostility_long.csv`, `figures/part2_hostility.*` |
 | 11. Part 2 negative edges vs. communities (#16), after 8 | `python part2_negative_edges.py` (~2 min) | `results/part2_partition_ari.csv`, `part2_partition_variants.csv`, `part2_partition_memberships.csv` |
-| 12. Part 2 temporal + burstiness, RQ3 (#17), after 8–10 | `python part2_temporal.py` (~1 min) | `results/part2_temporal_quarters.csv`, `part2_temporal_polarization.csv`, `part2_community_tracking.csv`, `part2_hostility_time.csv`, `part2_burstiness.csv`, `part2_burst_top_weeks.csv`, `figures/part2_hostility_time.*`, `figures/part2_burstiness.*` |
+| 12. Part 2 temporal + burstiness, RQ3 (#17), after 8–10 | `python part2_temporal.py` (~1 min) | `results/part2_temporal_quarters.csv`, `part2_temporal_polarization.csv`, `part2_community_tracking.csv`, `part2_hostility_time.csv`, `part2_burstiness.csv`, `part2_burst_top_weeks.csv`, `part2_cell_source_check.csv`, `figures/part2_hostility_time.*`, `figures/part2_burstiness.*` |
 | 13. Part 3 task setup, RQ4 (#19) | `python part3_task.py` (~20 s) | `results/part3_task_stats.csv` |
-| 14. Part 3 heuristics (#20) | `python part3_heuristics.py` (~30 s) | `results/part3_heuristics.csv` |
+| 14. Part 3 heuristics (#20) | `python part3_heuristics.py` (~30 s) | `results/part3_heuristics.csv`, `part3_heuristic_diagnostics.csv` |
 | 15. Part 3 feature models (#21) | `python part3_features.py` (~4 min) | `results/part3_feature_models.csv`, `part3_feature_tuning.csv`, `part3_feature_importance.csv` |
 | 16. Part 3 node2vec (#22) | `python part3_node2vec.py` (~20 min first run) | `results/part3_node2vec.csv`, `part3_node2vec_tuning.csv`, `part3_node2vec_alignment.csv` |
 | 17. Part 3 GNNs (#23) | `python part3_gnn.py` (~25 min) | `results/part3_gnn.csv`, `part3_gnn_tuning.csv` |
@@ -64,7 +65,7 @@ Output: a ranking with the strongest feature contributions, saved to `results/pa
 - `src/part3_task.py`: the shared Part 3 setup (`build_splits`, history-only candidates via `history_core`, random and hard negatives, `evaluate` = ROC-AUC, AP, Hits@50).
 - `src/plot_style.py`: the shared figure style (fonts, colorblind-checked palette, reproducible PDFs); every figure script saves through it.
 - Every `src/` module starts with a docstring stating what it computes, its outputs and how to run it.
-- `tests/`: unit tests on small hand-built inputs (`python -m pytest tests` from the repo root; no data needed).
+- `tests/`: unit tests, mostly on small hand-built inputs (`python -m pytest tests` from the repo root). `test_load.py` skips without `data/processed/`; `test_committed_main_table_matches_per_method_results` reads the committed `results/` CSVs.
 - `notebooks/`, `paper/`, `slides/`: exploration, the AAAI paper source, and the presentation (see the README in each).
 
 ## Reports and figures

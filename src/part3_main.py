@@ -11,7 +11,8 @@ drift from the per-method results.
 
 Table (results/part3_main_table.csv), one row per negatives x method:
   - test ROC-AUC / AP / Hits@50, val ROC-AUC / AP (GNNs: means over seeds)
-  - 95% bootstrap intervals (B resamples of the test pairs, stratified by label) for AUC and AP
+  - 95% bootstrap intervals for AUC and AP: B resamples of the test pairs' *source subreddits*
+    (cluster bootstrap), because pairs that share a source (a habitual attacker) are not independent
   - paired-bootstrap 95% intervals of the AUC / AP difference to the best heuristic, where the best
     heuristic is chosen by val AP (not test). For GNNs every resample averages the metric over the
     seeds, so interval and point estimate measure the same seed-mean.
@@ -105,19 +106,28 @@ def _runs(s) -> list:
     return s if isinstance(s, list) else [s]
 
 
-def bootstrap(y, scores: dict, ref_key, rng, b: int | None = None) -> dict:
+def bootstrap(y, scores: dict, ref_key, rng, b: int | None = None, groups=None) -> dict:
     """Per-method 95% intervals of AUC / AP, and of the paired difference to scores[ref_key].
 
     A value of `scores` is one score array, or a list of arrays (one per seed); for a list, each
-    resample's metric is the mean over the seeds."""
+    resample's metric is the mean over the seeds. With `groups` (one label per pair, e.g. the source
+    subreddit) whole groups are resampled with replacement (cluster bootstrap); without it, pairs are
+    resampled within each class (stratified)."""
     b = B if b is None else b
     y = np.asarray(y)
     pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    if groups is not None:
+        codes, _ = pd.factorize(np.asarray(groups))
+        order = np.argsort(codes, kind="stable")
+        members = np.split(order, np.flatnonzero(np.diff(codes[order])) + 1)
     keys = list(scores)
     auc = {k: np.empty(b) for k in keys}
     ap = {k: np.empty(b) for k in keys}
     for i in range(b):  # the same resample for every method, so differences are paired
-        idx = np.concatenate([rng.choice(pos, len(pos)), rng.choice(neg, len(neg))])
+        if groups is None:
+            idx = np.concatenate([rng.choice(pos, len(pos)), rng.choice(neg, len(neg))])
+        else:
+            idx = np.concatenate([members[g] for g in rng.integers(len(members), size=len(members))])
         for k in keys:
             runs = _runs(scores[k])
             auc[k][i] = np.mean([roc_auc_score(y[idx], r[idx]) for r in runs])
@@ -137,11 +147,13 @@ def main_table(splits, scores: dict, rows: pd.DataFrame) -> pd.DataFrame:
     rng = np.random.default_rng(SEED)
     out = []
     for kind in NEG_KINDS:
-        y = splits["test"].pairs[kind]["y"].to_numpy()
+        test_pairs = splits["test"].pairs[kind]
+        y = test_pairs["y"].to_numpy()
         sub = rows[rows.negatives == kind]
         heur = sub[sub.family == "heuristic"]
         best_heur = heur.loc[heur.val_ap.idxmax(), "method"]  # chosen on val, not test
-        ci = bootstrap(y, {m: scores[kind, m] for m in sub.method}, best_heur, rng)
+        groups = test_pairs["src"].to_numpy() if "src" in test_pairs else None
+        ci = bootstrap(y, {m: scores[kind, m] for m in sub.method}, best_heur, rng, groups=groups)
         for r in sub.to_dict("records"):
             evs = [evaluate(y, x) for x in _runs(scores[kind, r["method"]])]
             ev = {k: np.mean([e[k] for e in evs]) for k in evs[0]}

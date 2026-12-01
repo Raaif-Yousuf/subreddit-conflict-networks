@@ -15,6 +15,7 @@ see part3_task.py). Undirected heuristics use every link regardless of sign.
 No heuristic is trained, so we report every one on the val and test splits.
 
 Outputs: results/part3_heuristics.csv (split, negatives, method, roc_auc, ap, hits50)
+         results/part3_heuristic_diagnostics.csv (test pairs: share with no common neighbor / retaliation)
 Run (from src/): python part3_heuristics.py
 """
 import numpy as np
@@ -64,6 +65,22 @@ class PairScorer:
         }, index=pairs.index)
 
 
+def diagnostics(split) -> pd.DataFrame:
+    """Share of positives / negatives with no common neighbor and with an earlier attack v -> u
+    (retaliation), per negative kind: why neighborhood scores separate random but not hard negatives."""
+    scorer = PairScorer(split.hist, split.nodes)
+    rows = []
+    for kind in NEG_KINDS:
+        pairs = split.pairs[kind]
+        X = scorer.scores(pairs)
+        for label, name in ((1, "positives"), (0, f"{kind} negatives")):
+            m = (pairs["y"] == label).to_numpy()
+            rows.append({"negatives": kind, "pairs": name, "n": int(m.sum()),
+                         "share_no_common_neighbor": float((X["Common Neighbors"].to_numpy()[m] == 0).mean()),
+                         "share_retaliation": float((X["Retaliation"].to_numpy()[m] > 0).mean())})
+    return pd.DataFrame(rows)
+
+
 def main() -> None:
     splits = build_splits(("val", "test"))
     rows = []
@@ -76,6 +93,7 @@ def main() -> None:
                 rows.append({"split": name, "negatives": kind, "method": m, **evaluate(pairs["y"], X[m])})
     tab = pd.DataFrame(rows)
     tab.round(4).to_csv(RES / "part3_heuristics.csv", index=False)
+    diagnostics(splits["test"]).round(4).to_csv(RES / "part3_heuristic_diagnostics.csv", index=False)
     wide = tab[tab["split"] == "test"].pivot(index="method", columns="negatives", values=["roc_auc", "ap", "hits50"])
     print(wide.reindex(HEURISTICS).round(3).to_string())
 

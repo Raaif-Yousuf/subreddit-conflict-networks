@@ -1,6 +1,6 @@
 """Preliminary descriptive + community/polarization analysis for the project update.
 
-Outputs: results/prelim_*.csv, results/prelim_SUMMARY.md, figures/prelim_*.pdf/.png
+Outputs: results/prelim_*.csv, figures/prelim_*.pdf/.png (superseded by Parts 1-3; kept for the 11/24 update)
 Run: python src/prelim_analysis.py
 """
 import json

@@ -66,3 +66,6 @@ CLAUDE.local.md
 Thumbs.db
 desktop.ini
 ~$*
+
+# predict.py default output (user runs, not a project result)
+results/part3_predictions.csv

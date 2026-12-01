@@ -11,6 +11,8 @@ Outputs
 - results/part2_burstiness.csv            share of negative (and positive) links in the top 1% / 5% of weeks and
                                           days, vs. a sign-shuffle null; aggregate and per attacking subreddit
 - results/part2_burst_top_weeks.csv       the weeks with the most negative links and their biggest senders
+- results/part2_cell_source_check.csv    top senders of the C11 -> C1 cell's negative links since 2016Q4, and its
+                                          rate without the top sender (the subreddit_stats burst)
 - figures/part2_hostility_time.{pdf,png}  hostility between the top community pairs per quarter, fixed and matched
 - figures/part2_burstiness.{pdf,png}      weekly negative / positive links with the top 1% weeks marked
 Run (from src/, after part2_communities.py, part2_labels.py and part2_polarization.py): python part2_temporal.py
@@ -270,6 +272,23 @@ def top_weeks(edges: pd.DataFrame, k: int = 10) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def source_concentration(edges: pd.DataFrame, fixed: pd.Series, src_comm: int, dst_comm: int,
+                         since: str, k: int = 3) -> pd.DataFrame:
+    """Who sends a community pair's negative links since `since`, and the pair's rate without the top
+    sender vs. the source community's own rate without it (is a hot cell one account's burst?)."""
+    sc, dc = edges["src"].map(fixed), edges["dst"].map(fixed)
+    cell = edges[(sc == src_comm) & (dc == dst_comm)]
+    recent = cell[(cell["sign"] < 0) & (cell["ts"].dt.to_period("Q").astype(str) >= since)]
+    top = recent["src"].value_counts().head(k)
+    own = edges[sc == src_comm]
+    drop = top.index[0]
+    return pd.DataFrame([{"src_comm": src_comm, "dst_comm": dst_comm, "since": since,
+                          "n_negative_since": len(recent), "sender": name, "sender_negative_since": int(n),
+                          "cell_rate_without_top": (cell.loc[cell["src"] != drop, "sign"] < 0).mean(),
+                          "source_rate_without_top": (own.loc[own["src"] != drop, "sign"] < 0).mean(),
+                          "source_rate": (own["sign"] < 0).mean()} for name, n in top.items()])
+
+
 def save(fig, name: str) -> None:
     """Write figures/<name>.pdf/.png; no PDF creation date, so reruns give identical files."""
     FIG.mkdir(exist_ok=True)
@@ -400,6 +419,9 @@ def main() -> None:
     ht = ht.merge(pd.DataFrame(trend), on=["src_comm", "dst_comm", "pair_set"], how="left")
     ht.to_csv(RES / "part2_hostility_time.csv", index=False)
     plot_hostility_time(ht, quarters_df, names)
+
+    # C11 Cryptocurrency -> C1 Politics, news & drama: the hottest over-targeted cell (part2_SUMMARY)
+    source_concentration(edges, fixed, 11, 1, "2016Q4").to_csv(RES / "part2_cell_source_check.csv", index=False)
 
     burst = burstiness(edges, rng)
     burst.to_csv(RES / "part2_burstiness.csv", index=False)

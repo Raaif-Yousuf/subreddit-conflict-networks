@@ -16,8 +16,9 @@ Community ablation (feature models, main setting)
   - same_community      drop the same-community indicator only
   - community features  drop all four community features (same_community and the three rates)
 
-Uncertainty: for the feature models, paired bootstrap (B resamples of the test pairs, stratified by
-label) of the test AUC and AP difference to the main setting, with 95% percentile intervals.
+Uncertainty: for the feature models, paired cluster bootstrap (B resamples of the test pairs' source
+subreddits, as in part3_main.py) of the test AUC and AP difference to the main setting, with 95%
+percentile intervals.
 GraphSAGE rows are means over its seeds, with the seed sd.
 
 Outputs: results/part3_ablations.csv
@@ -38,14 +39,23 @@ GRAPH_VARIANTS = {"all links, signed": (False, False), "all links, unsigned": (F
 COMMUNITY_VARIANTS = {"- same_community": ["same_community"], "- community features": COMMUNITY}
 
 
-def paired_bootstrap(y, s_ref, s_alt, rng, b: int | None = None) -> dict:
-    """95% percentile intervals of AUC(alt) - AUC(ref) and AP(alt) - AP(ref) over stratified resamples."""
+def paired_bootstrap(y, s_ref, s_alt, rng, b: int | None = None, groups=None) -> dict:
+    """95% percentile intervals of AUC(alt) - AUC(ref) and AP(alt) - AP(ref). With `groups` (e.g. the
+    source subreddit of each pair) whole groups are resampled (cluster bootstrap); otherwise pairs are
+    resampled within each class (stratified)."""
     b = B if b is None else b  # read at call time, so B can be changed (e.g. in tests)
     y = np.asarray(y)
     pos, neg = np.flatnonzero(y == 1), np.flatnonzero(y == 0)
+    if groups is not None:
+        codes, _ = pd.factorize(np.asarray(groups))
+        order = np.argsort(codes, kind="stable")
+        members = np.split(order, np.flatnonzero(np.diff(codes[order])) + 1)
     d_auc, d_ap = np.empty(b), np.empty(b)
     for i in range(b):
-        idx = np.concatenate([rng.choice(pos, len(pos)), rng.choice(neg, len(neg))])
+        if groups is None:
+            idx = np.concatenate([rng.choice(pos, len(pos)), rng.choice(neg, len(neg))])
+        else:
+            idx = np.concatenate([members[g] for g in rng.integers(len(members), size=len(members))])
         yy = y[idx]
         d_auc[i] = roc_auc_score(yy, s_alt[idx]) - roc_auc_score(yy, s_ref[idx])
         d_ap[i] = average_precision_score(yy, s_alt[idx]) - average_precision_score(yy, s_ref[idx])
@@ -73,7 +83,7 @@ def feature_ablations(splits) -> list[dict]:
                 if ref is None:
                     ref = s
                 else:
-                    out.update(paired_bootstrap(yte, ref, s, rng))
+                    out.update(paired_bootstrap(yte, ref, s, rng, groups=splits["test"].pairs[kind]["src"]))
                 rows.append(out)
                 print(vname, mname, kind, round(out["test_roc_auc"], 3), round(out["test_ap"], 3), flush=True)
     return rows

@@ -55,7 +55,7 @@ README.md            # how to reproduce everything
 - `data/processed/core_nodes.txt` — the analysis subset (e.g., subreddits with ≥ k total links, so community detection and GNNs stay fast)
 - `src/load.py` with `load_edges()`, `load_graph(signed=True, weighted=True, window=None)` returning a networkx DiGraph with `pos_w`, `neg_w` edge attributes.
 
-**Fixed decisions (agree once, don't relitigate):** Python 3.11, networkx + `python-igraph`/`leidenalg`, pandas, scikit-learn, PyTorch Geometric. Random seed 42. Temporal split: train ≤ 2016-06, validation 2016-07 to 2016-09, test 2016-10 to 2017-04.
+**Fixed decisions (agree once, don't relitigate):** Python 3.12 (was 3.11; the pinned requirements.txt is canonical), networkx + `python-igraph`/`leidenalg`, pandas, scikit-learn, PyTorch Geometric. Random seed 42. Temporal split: train ≤ 2016-06, validation 2016-07 to 2016-09, test 2016-10 to 2017-04.
 
 **Results contract:** every part saves its numbers to `results/partN_*.csv` and figures to `figures/partN_*.pdf`, and writes a 5–10 line summary in `results/partN_SUMMARY.md` (what was run, key numbers, caveats). The writing part (Part 4) only reads these files.
 

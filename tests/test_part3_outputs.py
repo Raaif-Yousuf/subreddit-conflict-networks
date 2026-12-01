@@ -158,3 +158,26 @@ def test_predict_exits_cleanly_when_no_pairs_left(tmp_path, monkeypatch):
     pd.DataFrame({"src": ["not_a_subreddit"], "dst": ["also_not"]}).to_csv(f, index=False)
     with pytest.raises(SystemExit, match="no scorable pairs"):
         predict.main(["--pairs", str(f), "--cutoff", "2016-06-01", "--out", str(tmp_path / "o.csv")])
+
+
+def test_cluster_bootstrap_is_wider_when_groups_share_scores():
+    # 12 sources x 25 pairs; a source's score and its share of positives both come from one source
+    # trait (a habitual attacker), so the AUC rests on 12 independent units, not 300 pairs
+    rng = np.random.default_rng(5)
+    groups = np.repeat(np.arange(12), 25)
+    trait = rng.normal(size=12)
+    y = (rng.random(300) < 1 / (1 + np.exp(-2 * trait[groups]))).astype(int)
+    s = trait[groups] + 0.05 * rng.random(300)
+    scores = {"ref": rng.random(300), "m": s}
+    flat = pm.bootstrap(y, scores, "ref", np.random.default_rng(1), b=300)["m"]
+    clus = pm.bootstrap(y, scores, "ref", np.random.default_rng(1), b=300, groups=groups)["m"]
+    assert clus["auc_hi"] - clus["auc_lo"] > flat["auc_hi"] - flat["auc_lo"]
+
+
+def test_heuristic_diagnostics_shares():
+    import part3_heuristics as ph
+    d = ph.diagnostics(pt.build_split("test", _random_edges(seed=7)))
+    assert set(d.negatives) == set(pt.NEG_KINDS)
+    assert d[["share_no_common_neighbor", "share_retaliation"]].apply(lambda c: c.between(0, 1)).all().all()
+    pos = d[d.pairs == "positives"]
+    assert (pos.n.to_numpy() == pos.n.iloc[0]).all()  # both negative kinds share the same positives
